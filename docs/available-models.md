@@ -1,68 +1,166 @@
-# Raw inference
+# Available Models & Endpoints
 
-Every model answers single tiles on its own Ray Serve route,
-`POST /<model-id>/` on the Ray Serve origin (`http://<release>-serve-svc:8000`
-inside the cluster). The control plane doesn't proxy these calls; use a
-[pipeline](reference/pipelines.md) to run a model over a whole slide. Which
-models a deployment serves is in `GET /v1/models` on the control plane, and
-[Models](reference/models.md) lists the ones in `catalog/`.
+This document outlines the models currently running on the Model Service. It provides the necessary details for SDK developers and clients to construct valid requests, including the endpoints, expected input formats, and output formats.
 
-## Request and reply
+## Overview of Endpoints
 
-Every model takes one LZ4 frame of its input's bytes in the declared
-`input.dtype` and `input.shape` (C order, an image channels first), with that
-shape in `x-input-shape` (e.g. `3,512,512`), and answers with one LZ4 frame of
-its float32 output as `application/octet-stream`, with the output's shape in
-`x-output-shape` (e.g. `1,1,1`). `GET /v1/models/<id>` returns the declaration
-under `declaration.input` and `declaration.output`.
+All endpoints receive and return data over HTTP using `POST` requests. To minimize network overhead, image payloads and tensor outputs are compressed using **LZ4**.
 
-A missing or malformed `x-input-shape` is a 400. A shape that differs from the
-declared one, or a body that is not one frame of exactly that input, is a 422.
-Both answer the control plane's error body,
-`{"detail": {"code": "invalid_request", "message": "...", "retryable": false}}`.
-An output that breaks the declaration (wrong shape, NaN, a score outside the
-declared `range`) fails the request with a plain 500. An unknown model ID is
-Ray Serve's own plain-text 404.
+| Application Name          | Route Prefix             | Model Type                    |
+| ------------------------- | ------------------------ | ----------------------------- |
+| **Prostate Classifier 1** | `/prostate-classifier-1` | Binary Classification         |
+| **Episeg 1**              | `/episeg-1`              | Semantic Segmentation         |
+| **Virchow2**              | `/virchow2`              | Foundation Model / Embeddings |
+| **Prov-GigaPath**         | `/prov-gigapath`         | Foundation Model / Embeddings |
+| **Heatmap Builder**       | `/heatmap-builder`       | Pipeline / Custom Builder     |
 
-## What a replica runs
+---
 
-`GET /<model-id>/describe` on the same origin answers what a replica loaded:
+## Model Specifications
 
-```json
-{
-  "id": "prostate-classifier-1",
-  "digest": "5f0c…",
-  "weights_revision": "mlflow-artifacts:/65/…/artifacts/model.onnx@sha256:9a1e…",
-  "execution_providers": ["CUDAExecutionProvider", "CPUExecutionProvider"]
-}
-```
+### 1. Binary Classifier (`/prostate-classifier-1`)
 
-`execution_providers` lists the providers ONNX Runtime actually uses, so a
-model declared with `tensorrt: true` that lost TensorRT shows it here (and
-the replica logs a warning when it starts). Replicas also log this line when
-they are built. The call wakes a model scaled to zero, like any request.
+A binary classification model (e.g., tumor vs. normal tissue).
 
-## Example
+- **Input**: LZ4-compressed raw bytes of an image (RGB format).
+  - The model converts these bytes back to a NumPy array (`uint8`) of shape `(tile_size, tile_size, 3)`.
+- **Output**: A single floating-point number representing the classification score.
+
+**SDK example**:
 
 ```python
-import httpx
-import lz4.frame
-import numpy as np
+from rationai import Client
 
-tile = np.zeros((3, 224, 224), dtype=np.uint8)  # virchow2 takes 224 px tiles
-response = httpx.post(
-    "http://model-service-serve-svc:8000/virchow2/",
-    content=lz4.frame.compress(tile.tobytes()),
-    headers={"x-input-shape": ",".join(map(str, tile.shape))},
-    timeout=600,
-)
-response.raise_for_status()
-shape = tuple(int(size) for size in response.headers["x-output-shape"].split(","))
-features = np.frombuffer(lz4.frame.decompress(response.content), np.float32).reshape(shape)
-print(features.shape)  # (2, 1280): the class token and the patch mean
+with Client() as client:
+    score = client.models.classify_image(model="prostate-classifier-1", image=image, timeout=30.0)
+    print(f"Classification score: {score}")
 ```
 
-The first request to a model scaled to zero waits for a GPU worker, which
-can take a few minutes. Concurrent requests to a batching model can differ slightly from a
-request run alone (Virchow2: up to about 0.1%), because Ray batches them
-together.
+### 2. Semantic Segmentation (`/episeg-1`)
+
+A semantic segmentation model yielding a prediction map over the input image.
+
+- **Input**: LZ4-compressed raw bytes of an image (`uint8`).
+  - Expected layout before compression is `(tile_size, tile_size, 3)`.
+- **Output**: LZ4-compressed sequence of bytes representing an `np.float16` NumPy array.
+  - The client SDK should decompress this buffer and reconstruct the float16 array.
+- **SDK example**:
+
+```python
+from rationai import Client
+
+with Client() as client:
+    seg = client.models.segment_image(model="episeg-1", image=image, timeout=30.0)
+    # `seg` is returned as a NumPy array (float16 when configured). SDK handles LZ4 decompression.
+    print(seg.shape)
+```
+
+### 3. Virchow2 (`/virchow2`)
+
+A versatile foundation model (Virchow2) used primarily for generating embeddings or classification features.
+
+- **Input**: LZ4-compressed raw bytes of a tissue tile image (`uint8`, shape `(tile_size, tile_size, 3)`).
+- **Output**: Output tensor matching the user's requested specification.
+- **Headers**:
+  - `x-output-dtype` (optional, default: `float32`): Sets the return precision. Can be `float32` or `float16`.
+  - `x-pool-tokens` (optional, default: `true`): If `true`, returns a pooled result (usually `class_token` and `mean` patch tokens). If `false`, returns unpooled raw outputs.
+- **SDK example**:
+
+```python
+from rationai import Client
+import numpy as np
+
+with Client() as client:
+  emb = client.models.embed_image(
+    model="virchow2",
+    image=image,
+    output_dtype=np.float16,
+    timeout=30.0,
+    pool_tokens=False,
+  )
+  print(emb.shape)
+```
+
+### 4. Prov-GigaPath (`/prov-gigapath`)
+
+A foundation model for pathology tile embeddings (Prov-GigaPath).
+
+- **Input**: LZ4-compressed raw bytes of a tissue tile image (`uint8`, shape `(tile_size, tile_size, 3)`).
+- **Output**: Output tensor matching the user's requested precision.
+- **Headers**:
+  - `x-output-dtype` (optional, default: `float32`): Sets the return precision (for example `float16`).
+- **SDK example**:
+
+```python
+from rationai import Client
+import numpy as np
+
+with Client() as client:
+  emb = client.models.embed_image(
+    model="prov-gigapath",
+    image=image,
+    output_dtype=np.float16,
+    timeout=30.0,
+  )
+  print(emb.shape)
+```
+
+### 5. Heatmap Builder (`/heatmap-builder`)
+
+A processing pipeline element for aggregating inferences into spatial heatmaps.
+
+- **Input**: Typically takes standard HTTP POST requests with localized predictions to stitch into a global heatmap representations.
+- **Output**: Heatmap data structure (format depends on the implemented builder logic).
+- **SDK example**:
+
+```python
+from rationai import Client
+
+with Client() as client:
+  client.slide.heatmap(
+    model="prostate-classifier-1",
+    slide_path="/mnt/data/slide.mrxs",
+    tissue_mask_path="/mnt/data/mask.tif",
+    output_path="/mnt/data/output_heatmap.tif",
+    stride_fraction=0.5,
+    output_bigtiff_tile_height=512,
+    output_bigtiff_tile_width=512,
+    timeout=1000,
+  )
+```
+
+---
+
+## SDK Integration Patterns
+
+The RationAI SDK provides convenient methods for interacting with each model type. All image data is automatically compressed with LZ4 before transmission, and responses are automatically decompressed.
+
+### Using the RationAI Client
+
+Initialize the client and call model methods:
+
+```python
+from rationai import Client
+from PIL import Image
+import numpy as np
+
+with Client() as client:
+  image = Image.open("tissue_sample.tiff")
+
+  # Binary classification
+  score = client.models.classify_image(model="prostate-classifier-1", image=image)
+  print(f"Classification score: {score}")
+
+  # Semantic segmentation
+  segmentation = client.models.segment_image(model="episeg-1", image=image)
+  print(f"Segmentation shape: {segmentation.shape}")  # (num_classes, height, width)
+
+  # Embedding with custom options
+  embedding = client.models.embed_image(
+    model="virchow2",
+    image=image,
+    output_dtype=np.float16,
+    pool_tokens=False,
+  )
+  print(f"Embedding shape: {embedding.shape}")
+```

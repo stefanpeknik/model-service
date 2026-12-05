@@ -1,144 +1,108 @@
 # Model Service
 
-RationAI's service for running pathology models on Ray Serve. Trained models
-are **models**; whole-slide jobs that call them are **pipelines**. Both
-are YAML files in `catalog/`, built from reusable **components**. A pipeline
-runs synchronously, as a durable execution you can poll and cancel, or as an
-EMPAIA app.
+Model deployment infrastructure for RationAI using Ray Serve on Kubernetes.
 
-## In short
+This repository contains:
 
-- **A new model** that an existing runtime can run (an ONNX graph, a timm or
-  Hugging Face encoder) is one file in `catalog/models/` and a
-  `helm upgrade`, with no Python and no image rebuild.
-  [Add a model](docs/guides/add-a-model.md).
-- **A new pipeline** is one file in `catalog/pipelines/`: steps (`{model: <id>}`
-  calls a model, `{use: tiles}` cuts the slide) and the name of its output.
-  [Add a pipeline](docs/guides/add-a-pipeline.md).
-- **Code** is needed only for a missing component, one small class with its
-  own test. [Write a component](docs/guides/write-a-component.md).
-- **Every catalog file is checked** before it deploys:
-  `uv run pytest tests/catalog` lists every mistake with the file, the YAML
-  path and a hint. Editors with the YAML language server complete keys and
-  flag errors from the generated JSON Schemas in `catalog/.schemas/`.
-- **EMPAIA:** a pipeline's `providers.empaia` section makes it an EMPAIA app,
-  which model-service registers itself. The prostate heatmap app runs on the
-  EMPAIA test instance; a job takes 49 s warm and 101 s with a cold GPU
-  ([run record](docs/operations/empaia-score-grid-2026-10-31.md)).
-- **Status (2026-11):** running on the RationAI test namespace beside the
-  EMPAIA test instance; not yet in production. What the thesis added to the
-  original model-service: [thesis scope](docs/thesis-scope.md).
+- `builders/`: WSI output aggregation services (e.g., `heatmap_builder.py`).
+- `docker/`: Dockerfiles for building CPU and GPU environments.
+- `docs/`: MkDocs documentation and architecture guides.
+- `helm/rayservice/`: A Helm chart that renders and deploys a KubeRay `RayService`.
+- `models/`: Python entrypoints for model implementations (e.g., `binary_classifier.py`, `virchow2.py`).
 
-## Start here
+## Documentation
 
-You'll write in two places. YAML goes in `catalog/`, one file per
-model or pipeline. Code goes in `src/components/`, one small class per file,
-in the folder that says where it may be used. Copy a template from
-`src/components/_templates/` and subclass a kind imported from `components`.
-Everything in `src/model_service/` is the plumbing that loads, checks and runs
-those two, and a new model or pipeline shouldn't need to touch it.
+- MkDocs content: `docs/`
+- Key pages:
+  - `docs/available-models.md`
+  - `docs/get-started/quick-start.md`
+  - `docs/guides/deployment-guide.md`
+  - `docs/guides/adding-models.md`
+  - `docs/guides/configuration-reference.md`
+  - `docs/guides/troubleshooting.md`
+  - `docs/architecture/overview.md`
+  - `docs/architecture/request-lifecycle.md`
+  - `docs/architecture/queues-and-backpressure.md`
+  - `docs/architecture/batching.md`
 
-## Reference
+## Quick Start (Kubernetes)
 
-Generated from the code and the catalog by `tools/generate.py`, so they
-match what deploys:
+Full walkthrough: `docs/get-started/quick-start.md`.
 
-- [Components](docs/reference/components.md): every loader, runtime, transform,
-  split, gather, converter and publisher, with its options and where it may be
-  used;
-- [Models](docs/reference/models.md) and
-  [pipelines](docs/reference/pipelines.md) in `catalog/`;
-- [Data formats](docs/reference/formats.md) of the files pipelines write.
+### Prerequisites
 
-[How model-service is put together](docs/architecture/core.md) explains the
-design, and the [documentation map](docs/README.md) lists the rest.
+- Kubernetes cluster with KubeRay operator installed
+- `kubectl` configured for the cluster
+- `helm` installed locally
 
-## Use it
+### Deploy
+
+```bash
+helm upgrade --install <release-name> helm/rayservice -n <namespace>
+kubectl get rayservice <release-name> -n <namespace>
+```
+
+Use a dedicated test release name (for example `rayservice-model-my-model`) so local testing actions do not affect a shared main deployment.
+
+### Access locally
+
+```bash
+kubectl port-forward -n <namespace> svc/<release-name>-serve-svc 8000:8000
+```
+
+### Test the reference model (`BinaryClassifier`)
+
+The reference deployment in `helm/rayservice/applications/prostate-classifier-1.yaml` exposes an app at the route prefix:
+
+- `/prostate-classifier-1`
+
+`models/binary_classifier.py` expects a **request body that is LZ4-compressed raw bytes** of a single RGB tile:
+
+- dtype: `uint8`
+- shape: `(tile_size, tile_size, 3)`
+- byte order: row-major (NumPy default)
+
+Example (Python):
+
+```bash
+pip install numpy lz4 requests
+```
 
 ```python
-import uuid
+import lz4.frame
+import numpy as np
+import requests
 
-from rationai import Client, formats
-from rationai.types import PipelineRequest, InputAccess, SharedPathInput
+tile_size = 512  # must match RayService user_config.tile_size
+tile = np.zeros((tile_size, tile_size, 3), dtype=np.uint8)
 
-with Client(base_url="http://<model-service>:8080") as client:
-    print([(a.id, a.models) for a in client.pipelines.list()])
-    print([(m.id, m.pipelines) for m in client.models.list()])
-    scheduled = client.pipelines.schedule(
-        "prostate-heatmap",
-        PipelineRequest(
-            inputs={"slide": SharedPathInput("slides/slide.mrxs")},
-            input_access=InputAccess("shared_storage", {"root": "/mnt/data"}),
-            output_path="outputs/heatmap.npz",
-        ),
-        # A UUID; the same key returns the same execution.
-        idempotency_key=uuid.uuid5(uuid.NAMESPACE_URL, "slides/slide.mrxs"),
-    )
-    (execution,) = client.executions.wait([scheduled.execution.id])
-    print(execution.status, execution.pipeline_digest)
+payload = lz4.frame.compress(tile.tobytes())
 
-heatmap = execution.result.outputs["heatmap"]
-grid = formats.read(heatmap.path, heatmap.media_type)
+resp = requests.post(
+  "http://localhost:8000/prostate-classifier-1/",
+  data=payload,
+  headers={"Content-Type": "application/octet-stream"},
+  timeout=60,
+)
+resp.raise_for_status()
+print(resp.json() if resp.headers.get("content-type", "").startswith("application/json") else resp.text)
 ```
 
-`client.pipelines.run` takes the same request and waits for the outputs.
-`formats.read` refuses a format version it doesn't know; reading an
-`embedding_table` needs the SDK's `hdf5` extra. Without the SDK,
-`numpy.load("heatmap.npz")` reads a score grid too.
+### Clean up
 
-For one tile, skip the control plane and post it to the model's Ray Serve route;
-[raw inference](docs/available-models.md) shows the request and reply.
-
-## Layout
-
-```text
-catalog/
-  models/<id>.yaml        one file per model
-  pipelines/<id>.yaml     one file per pipeline
-  .schemas/               generated JSON Schemas
-src/components/           what you write
-  transforms/             transforms for a model's pre:/post: and a pipeline's steps
-  loaders/  runtimes/     where weights come from and what runs them (models)
-  splits/  gathers/       cut one item into many (tiles) and collect many into one (stitch)
-  providers/empaia/       converters/ and publishers/ for EMPAIA inputs and outputs
-  _kinds/                 the kind classes you subclass (import them from `components`)
-  _templates/             one file per kind to copy (two for transforms)
-src/model_service/        the plumbing
-  catalog/                loading and checking catalog files
-  registry/               the scan that finds components and checks their folders
-  model_host/             the generic host that serves every model
-  pipeline_runner/        the Ray Serve app that runs every pipeline
-  formats/                data formats a pipeline's output is written in and readers open
-  control_plane/          the control plane: public routes, catalog, the durable scheduler in control_plane/scheduler/
-  providers/              where runs read input and publish output: shared_storage/, empaia/
-  slides/                 slide reading and tissue detection for tiling
-  contracts/              data shapes processes hand each other
-  reference/              what tools/generate.py writes
-deploy/helm/              the chart (`model-service`); reads catalog/ through a symlink
-  environments/<env>/     one cluster: values.yaml, models/ patches, workers/, secrets.yaml (untracked)
-deploy/images/            the Dockerfiles
-docs/                     guides, generated reference, architecture, dated operations records
-tests/                    unit, catalog, chart and PostgreSQL tests; tests/live/ for the cluster
-tools/                    generate.py writes the JSON schemas and reference pages
+```bash
+helm uninstall <release-name> -n <namespace>
 ```
 
-## Develop
+## Support
 
-```sh
-export UV_CACHE_DIR=.cache/uv
-uv sync --extra control-plane --extra pipeline-runner --extra models --extra cpu
-uv run pytest
-uv run ruff check
-uv run mypy src
-PYTHONPATH=src uv run tools/generate.py   # after changing components, formats or catalog/
-```
-
-Each process has its extra: `control-plane`, `pipeline-runner` and `models`,
-with `cpu` or `gpu` for the runtimes. The scheduler's tests run its repository
-over in-memory storage; nothing tests the PostgreSQL storage itself. Tests marked
-`live` call the deployed cluster and run only with `uv run pytest -m live`.
+- **Issues:** Report bugs or request features via [GitHub Issues](https://github.com/RationAI/model-service/issues)
+- **Contact:** RationAI team at Masaryk University
 
 ## License
 
-MIT; see `LICENSE`. Developed by the RationAI team at Masaryk University,
-Faculty of Informatics.
+This project is licensed under the MIT License. See the `LICENSE` file for details.
+
+## Authors
+
+Developed and maintained by the RationAI team at Masaryk University, Faculty of Informatics.

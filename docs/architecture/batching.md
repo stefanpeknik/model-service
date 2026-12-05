@@ -15,25 +15,14 @@ Requests only become eligible for batching after they:
 
 See also: **[Request lifecycle](request-lifecycle.md)**.
 
-## What you configure
+## The API surface (what you configure)
 
-In plain Ray Serve code, batching is enabled by decorating an **async** method
-with `@serve.batch` and its `max_batch_size` and `batch_wait_timeout_s`.
-Models don't need that code: the generic host batches with its own
-batcher (`src/model_service/model_host/batching.py`), which behaves the
-same way and runs off Serve too, so the host can be tested without Ray. A
-model file sets it:
+In user code, batching is enabled by decorating an **async** method with `@serve.batch`:
 
-- `batching.max_size`: the most tiles in one batch (`max_batch_size`);
-- `batching.wait_s`: how long the first tile waits for more before a smaller
-  batch leaves (`batch_wait_timeout_s`).
+- `max_batch_size`: upper bound for how many requests are grouped into one batch execution
+- `batch_wait_timeout_s`: maximum time to wait (since the first queued item) before flushing a smaller batch
 
-The runtime returns one output per tile, in order.
-
-A model whose `input.shape` has an unknown size is not batched: each input of
-a varying shape runs alone, in a worker thread, so the replica's event loop
-and `describe()` stay responsive, and `batching` then only sizes the pipeline
-runner's in-flight count.
+Serve expects the batched handler to return **one result per input** (same batch length, same order).
 
 ## What Serve actually does internally
 
@@ -83,11 +72,11 @@ For a deep dive into how batching interacts with concurrency limits (specificall
 
 Quick tips:
 
-- Increase `batching.max_size` if the model benefits from larger batches and you have headroom.
-- Increase `batching.wait_s` to favor fuller batches; decrease it to favor latency.
+- Increase `max_batch_size` if the model benefits from larger batches and you have headroom.
+- Increase `batch_wait_timeout_s` to favor fuller batches; decrease it to favor latency.
 
 ## Next
 
 - Request flow including queue points: [Request lifecycle](request-lifecycle.md)
 - Queueing and rejection controls: [Queues and backpressure](queues-and-backpressure.md)
-- What each block of a model file sets: [How the chart deploys the catalog](deployment.md)
+- “Knobs” reference and meanings: [Configuration reference](../guides/configuration-reference.md)
