@@ -48,7 +48,7 @@ def components_page(registry: Registry, catalog: Catalog) -> str:
         "EMPAIA converters and publishers are picked by `type:` instead. A "
         "component's kind decides where it may be named, and its folder under "
         "`src/components/` says the same. To write one, see "
-        "[Write a component](../guides/write-a-component.md).",
+        "[Write a component](../guides/writing-components.md).",
         table(
             ["Kind", "Usable in", "Folder"],
             [
@@ -86,7 +86,7 @@ def _component(component: type[Component], used: list[str]) -> str:
         ["Example", code(flow(component.example()))],
         *built.facts(),
         ["Used in", ", ".join(used) or "no catalog file yet"],
-        ["Code", _source_link(component)],
+        ["Code", _source_path(component)],
     ]
     options = options_table(component.Options)
     return "\n\n".join(
@@ -125,17 +125,17 @@ def _plural(kind: str) -> str:
     return f"{kind}s"
 
 
-def _source_link(component: type[Component]) -> str:
-    """A link to the file that defines a component.
+def _source_path(component: type[Component]) -> str:
+    """The path of the file that defines a component.
 
     Args:
         component: The component class.
 
     Returns:
-        The repository path as a Markdown link.
+        The repository path as inline code.
     """
     path = Path(inspect.getfile(component)).resolve().relative_to(SRC.parent)
-    return f"[`{path}`](../../{path})"
+    return code(str(path))
 
 
 def _used_in(catalog: Catalog) -> dict[tuple[str, str], list[str]]:

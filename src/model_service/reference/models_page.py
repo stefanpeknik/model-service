@@ -39,7 +39,7 @@ def models_page(catalog: Catalog, environments: Path) -> str:
         "generic host. The file name is the model ID and its raw route, "
         "`POST /<id>/` on Ray Serve; `GET /v1/models/<id>` on the control plane returns "
         "its declaration and digest. To add one, see "
-        "[Add a model](../guides/add-a-model.md); the components named below "
+        "[Add a model](../guides/adding-models.md); the components named below "
         "are in [Components](components.md).",
         "## Keys of a model file",
         table(
@@ -70,7 +70,7 @@ def models_page(catalog: Catalog, environments: Path) -> str:
             ["Resources", code(written["resources"])],
             ["Called by", ", ".join(callers.get(model_id, [])) or "no pipeline"],
             ["Patched in", _patches(environments, model_id) or "no environment"],
-            ["File", f"[`{file}`](../../{file})"],
+            ["File", code(str(file))],
         ]
         parts += [f"## `{model_id}`", facts(rows)]
     return "\n\n".join(parts) + "\n"

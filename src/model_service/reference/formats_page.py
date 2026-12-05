@@ -57,7 +57,7 @@ def formats_page(registry: Registry) -> str:
                 else []
             ),
             ["Published to EMPAIA by", "; ".join(readers) or "no publisher yet"],
-            ["Code", f"[`src/{path}.py`](../../src/{path}.py)"],
+            ["Code", code(f"src/{path}.py")],
         ]
         parts += [
             f"## `{found.name}`",

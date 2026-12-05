@@ -11,7 +11,7 @@ A data format is a named, versioned file shape that a value type is written in. 
 - **Value type:** `table`
 - **Made by:** [`stack`](components.md#stack-gather)
 - **Published to EMPAIA by:** no publisher yet
-- **Code:** [`src/components/value_types/table.py`](../../src/components/value_types/table.py)
+- **Code:** `src/components/value_types/table.py`
 
 `embedding_table` v3: one feature row per tile of a slide level.
 
@@ -52,7 +52,7 @@ gather, whose `TableWriter` appends rows as they come.
 - **File suffix:** `.geojson`
 - **Value type:** `regions`
 - **Published to EMPAIA by:** no publisher yet
-- **Code:** [`src/components/value_types/regions.py`](../../src/components/value_types/regions.py)
+- **Code:** `src/components/value_types/regions.py`
 
 `regions` v1: named areas on a slide, such as regions of interest a user drew.
 
@@ -71,7 +71,7 @@ converters write it from the annotations a user drew.
 - **Value type:** `scores`
 - **Made by:** [`stitch`](components.md#stitch-gather)
 - **Published to EMPAIA by:** [`continuous_pixelmap`](components.md#continuous_pixelmap-publisher) as `continuous_pixelmap`
-- **Code:** [`src/components/value_types/scores.py`](../../src/components/value_types/scores.py)
+- **Code:** `src/components/value_types/scores.py`
 
 `score_grid` v1: scores, one per cell of a grid laid over a slide level.
 
@@ -100,7 +100,7 @@ it itself. Written by the `stitch` gather that ends a pipeline.
 - **Value type:** `value`
 - **Made by:** no gather yet
 - **Published to EMPAIA by:** [`primitive`](components.md#primitive-publisher) as `bool`, `float`, `integer`, `string`
-- **Code:** [`src/components/value_types/value.py`](../../src/components/value_types/value.py)
+- **Code:** `src/components/value_types/value.py`
 
 `value` v1: one scalar result per slide, e.g. a probability or a class name.
 

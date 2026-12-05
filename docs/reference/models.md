@@ -2,7 +2,7 @@
 
 # Models
 
-Each file in `catalog/models/` is one trained model behind the generic host. The file name is the model ID and its raw route, `POST /<id>/` on Ray Serve; `GET /v1/models/<id>` on the control plane returns its declaration and digest. To add one, see [Add a model](../guides/add-a-model.md); the components named below are in [Components](components.md).
+Each file in `catalog/models/` is one trained model behind the generic host. The file name is the model ID and its raw route, `POST /<id>/` on Ray Serve; `GET /v1/models/<id>` on the control plane returns its declaration and digest. To add one, see [Add a model](../guides/adding-models.md); the components named below are in [Components](components.md).
 
 ## Keys of a model file
 
@@ -32,7 +32,7 @@ Each file in `catalog/models/` is one trained model behind the generic host. The
 - **Resources:** `{gpus: 1, cpus: 4, memory_gib: 12}`
 - **Called by:** [`episeg-heatmap`](pipelines.md#episeg-heatmap)
 - **Patched in:** rationai-test (`loader`, `serving`)
-- **File:** [`catalog/models/episeg-1.yaml`](../../catalog/models/episeg-1.yaml)
+- **File:** `catalog/models/episeg-1.yaml`
 
 ## `prostate-classifier-1`
 
@@ -48,7 +48,7 @@ Each file in `catalog/models/` is one trained model behind the generic host. The
 - **Resources:** `{gpus: 1, cpus: 4, memory_gib: 12}`
 - **Called by:** [`prostate-heatmap-mask`](pipelines.md#prostate-heatmap-mask), [`prostate-heatmap`](pipelines.md#prostate-heatmap)
 - **Patched in:** rationai-test (`loader`, `serving`)
-- **File:** [`catalog/models/prostate-classifier-1.yaml`](../../catalog/models/prostate-classifier-1.yaml)
+- **File:** `catalog/models/prostate-classifier-1.yaml`
 
 ## `prov-gigapath`
 
@@ -64,7 +64,7 @@ Each file in `catalog/models/` is one trained model behind the generic host. The
 - **Resources:** `{gpus: 1, cpus: 4, memory_gib: 8}`
 - **Called by:** [`prov-gigapath-embeddings`](pipelines.md#prov-gigapath-embeddings)
 - **Patched in:** rationai-test (`batching`, `resources`, `serving`)
-- **File:** [`catalog/models/prov-gigapath.yaml`](../../catalog/models/prov-gigapath.yaml)
+- **File:** `catalog/models/prov-gigapath.yaml`
 
 ## `virchow2`
 
@@ -80,4 +80,4 @@ Each file in `catalog/models/` is one trained model behind the generic host. The
 - **Resources:** `{gpus: 1, cpus: 4, memory_gib: 8}`
 - **Called by:** [`virchow2-embeddings`](pipelines.md#virchow2-embeddings)
 - **Patched in:** rationai-test (`batching`, `resources`, `serving`)
-- **File:** [`catalog/models/virchow2.yaml`](../../catalog/models/virchow2.yaml)
+- **File:** `catalog/models/virchow2.yaml`

@@ -2,7 +2,7 @@
 
 # Pipelines
 
-Each file in `catalog/pipelines/` is one slide-in, results-out job. The file name is its ID: `POST /v1/pipelines/<id>/run` runs it and waits, `POST /v1/pipelines/<id>/schedule` runs it durably, and `GET /v1/pipelines` lists the deployed ones with their parameters. To add one, see [Add a pipeline](../guides/add-a-pipeline.md).
+Each file in `catalog/pipelines/` is one slide-in, results-out job. The file name is its ID: `POST /v1/pipelines/<id>/run` runs it and waits, `POST /v1/pipelines/<id>/schedule` runs it durably, and `GET /v1/pipelines` lists the deployed ones with their parameters. To add one, see [Add a pipeline](../guides/adding-pipelines.md).
 
 ## Keys of a pipeline file
 
@@ -22,7 +22,7 @@ Scores each pixel of a slide's tissue for epithelium into a heatmap.
 - **Inputs:** `slide` (required), `region_of_interest` (optional)
 - **Output:** `heatmap`: [`score_grid`](formats.md#score_grid) (`.npz`)
 - **EMPAIA:** not offered
-- **File:** [`catalog/pipelines/episeg-heatmap.yaml`](../../catalog/pipelines/episeg-heatmap.yaml)
+- **File:** `catalog/pipelines/episeg-heatmap.yaml`
 
 Parameters:
 
@@ -39,7 +39,7 @@ Scores each tile of a prostate slide inside a given tissue mask into a heatmap.
 - **Inputs:** `slide` (required), `tissue_mask` (required), `region_of_interest` (optional)
 - **Output:** `heatmap`: [`score_grid`](formats.md#score_grid) (`.npz`)
 - **EMPAIA:** not offered
-- **File:** [`catalog/pipelines/prostate-heatmap-mask.yaml`](../../catalog/pipelines/prostate-heatmap-mask.yaml)
+- **File:** `catalog/pipelines/prostate-heatmap-mask.yaml`
 
 Parameters:
 
@@ -56,7 +56,7 @@ Scores each tile of a prostate slide into a heatmap.
 - **Inputs:** `slide` (required), `region_of_interest` (optional)
 - **Output:** `heatmap`: [`score_grid`](formats.md#score_grid) (`.npz`)
 - **EMPAIA:** app “Prostate cancer heatmap” (ProstHM), modes: standalone, preprocessing; publishes `heatmap` as `continuous_pixelmap`; preprocesses PROSTATE/H_AND_E slides
-- **File:** [`catalog/pipelines/prostate-heatmap.yaml`](../../catalog/pipelines/prostate-heatmap.yaml)
+- **File:** `catalog/pipelines/prostate-heatmap.yaml`
 
 Parameters:
 
@@ -73,7 +73,7 @@ Embeds each tissue tile of a slide with Prov-GigaPath into an HDF5 table.
 - **Inputs:** `slide` (required), `region_of_interest` (optional)
 - **Output:** `embeddings`: [`embedding_table`](formats.md#embedding_table) (`.h5`)
 - **EMPAIA:** not offered
-- **File:** [`catalog/pipelines/prov-gigapath-embeddings.yaml`](../../catalog/pipelines/prov-gigapath-embeddings.yaml)
+- **File:** `catalog/pipelines/prov-gigapath-embeddings.yaml`
 
 Parameters:
 
@@ -90,7 +90,7 @@ Embeds each tissue tile of a slide with Virchow2 into an HDF5 table.
 - **Inputs:** `slide` (required), `region_of_interest` (optional)
 - **Output:** `embeddings`: [`embedding_table`](formats.md#embedding_table) (`.h5`)
 - **EMPAIA:** not offered
-- **File:** [`catalog/pipelines/virchow2-embeddings.yaml`](../../catalog/pipelines/virchow2-embeddings.yaml)
+- **File:** `catalog/pipelines/virchow2-embeddings.yaml`
 
 Parameters:
 

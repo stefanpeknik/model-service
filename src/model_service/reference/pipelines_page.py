@@ -40,7 +40,7 @@ def pipelines_page(catalog: Catalog) -> str:
         "file name is its ID: `POST /v1/pipelines/<id>/run` runs it and waits, "
         "`POST /v1/pipelines/<id>/schedule` runs it durably, and "
         "`GET /v1/pipelines` lists the deployed ones with their parameters. To add "
-        "one, see [Add a pipeline](../guides/add-a-pipeline.md).",
+        "one, see [Add a pipeline](../guides/adding-pipelines.md).",
         "## Keys of a pipeline file",
         table(
             ["Key", "Description"],
@@ -78,7 +78,7 @@ def _pipeline(pipeline: Pipeline) -> list[str]:
         ["Inputs", _inputs(pipeline)],
         ["Output", _output(pipeline.output)],
         ["EMPAIA", _empaia(app) if (app := pipeline.offer(EMPAIA)) else "not offered"],
-        ["File", f"[`{file}`](../../{file})"],
+        ["File", code(str(file))],
     ]
     parameters = table(
         ["Parameter", "Type", "Default", "Sets", "Description"],
