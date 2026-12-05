@@ -49,7 +49,7 @@ fails without a value.
 | Value | Default | Meaning |
 | --- | --- | --- |
 | `modelSettings.cacheRoot` | `/mnt/cache/trt_cache`, required | Where a model's runtime keeps what it compiles, such as TensorRT engines: `<cacheRoot>/<id>/<first 12 hex digits of the digest>`. Must be on a volume the model workers mount. |
-| `modelSettings.setupTimeoutSeconds` | `1800` | Limit on setting up each model application's `runtime_env`. Empty leaves Ray's own default. |
+| `modelSettings.setupTimeoutSeconds` | `1800` | Limit on setting up each model application's `runtime_env`. Empty leaves Ray's own default of 600. |
 | `modelSettings.env` | `{HF_HOME: /mnt/huggingface_cache}` | Environment variables every model replica gets (`runtime_env.env_vars`). An environment adds its own, typically `MLFLOW_TRACKING_URI`; Helm merges the mapping, so `HF_HOME` stays. |
 
 Per-model settings (`batching`, `resources`, `serving`) are in the model's
@@ -77,7 +77,9 @@ catalog file or its patch, not in the values. See
 
 Any other Ray Serve deployment option can be added under
 `pipelineRunner.deployment`, for example
-`autoscaling_config.downscale_delay_s`.
+`autoscaling_config.downscale_delay_s`. An environment that sets
+`pipelineRunner.deployment` keeps the defaults it does not name: Helm merges
+mappings key by key.
 
 ### Placement and storage
 
@@ -102,7 +104,7 @@ Any other Ray Serve deployment option can be added under
 | --- | --- | --- |
 | `controlPlane.replicas` | `2` | Control-plane pods. Each runs its own scheduler worker; they share the database. |
 | `controlPlane.sharedStorage.existingClaim` | `""`, required | The claim with the shared volume. Shared-storage runs deliver their outputs there. |
-| `controlPlane.sharedStorage.mountPath` | `/mnt/data` | Where the control plane mounts it. Must equal the workers' mount path. |
+| `controlPlane.sharedStorage.mountPath` | `/mnt/data` | Where the control plane mounts it. Must equal the workers' mount path, and lie within `sharedStorageRoots` for requests to name it. |
 | `controlPlane.rayServeOrigin` | `""` | Base URL of Ray Serve. Empty derives `http://<release>-serve-svc.<namespace>.svc.cluster.local:8000`. |
 | `controlPlane.resources` | requests `100m` / `128Mi`, limits `1` / `512Mi` | |
 | `controlPlane.leaseSeconds` … `controlPlane.maxConcurrentExecutions` | see the next table | Scheduler settings, each one environment variable. |
@@ -235,8 +237,8 @@ How the provider uses these is in
 
 ## From a model file to a Serve application
 
-The chart renders one Serve application per deployed model. Nothing about a
-model is set in the values; change the catalog file or its patch.
+The chart renders one Serve application per deployed model, from its
+catalog file after the environment's patch.
 
 | Serve option | Comes from |
 | --- | --- |
@@ -250,17 +252,18 @@ model is set in the values; change the catalog file or its patch.
 | `ray_actor_options.runtime_env.env_vars` | `modelSettings.env` |
 | `autoscaling_config.min_replicas` | `serving.min_replicas`, else 0 |
 | `autoscaling_config.max_replicas` | `serving.max_replicas`, else 4 |
-| `autoscaling_config.target_ongoing_requests` | `serving.target_ongoing_requests`, else half of `batching.max_size` |
+| `autoscaling_config.target_ongoing_requests` | `serving.target_ongoing_requests`, else half of `batching.max_size`, at least 1 |
 | `autoscaling_config.downscale_delay_s` | `serving.downscale_delay_s`, only when given; otherwise Ray's default |
 | `max_ongoing_requests` | `serving.max_ongoing_requests`, else 2 × `batching.max_size` |
 | `max_queued_requests` | `serving.max_queued_requests`, else 16 × `batching.max_size` |
 | `runtime_env.config.setup_timeout_seconds` | `modelSettings.setupTimeoutSeconds`, when set |
 | `user_config` | `{id, declaration, cache_root}`: the ID, the model document after the patch, and `modelSettings.cacheRoot` |
 
-`batching.max_size` and `batching.wait_s` do not become Serve options. The
-model host batches tiles itself: a batch leaves when it holds `max_size`
-tiles or `wait_s` after its first one. Keep `max_ongoing_requests` above
-`batching.max_size`, or batches never fill.
+`batching.max_size` and `batching.wait_s` do not become Serve options: the
+model host batches tiles itself
+([Queues and Backpressure](../architecture/queues-and-backpressure.md#batching-in-the-model-host)).
+Keep `max_ongoing_requests` at or above `batching.max_size`, or batches never
+fill.
 
 `serving.max_concurrent_runs` is not a Serve option either. The control
 plane reads it as the number of scheduled runs that may use the model at
@@ -323,7 +326,7 @@ These have no value. Changing one means editing the template.
 | --- | --- | --- |
 | Ray version | `templates/rayservice.yaml` | 2.58.0 |
 | Ray autoscaler idle timeout | `templates/rayservice.yaml` | 60 s before an idle worker pod is removed |
-| Ray head | `templates/rayservice.yaml` | 0 CPUs for Ray tasks, 4 GiB memory, a fixed `HTTPS_PROXY` |
+| Ray head | `templates/rayservice.yaml` | 0 CPUs for Ray tasks, 4 GiB memory, a fixed `HTTPS_PROXY`. Edit the proxy for a cluster with another one or none. |
 | Serve logging | `templates/rayservice.yaml` | JSON, no access log |
 | Control-plane probes | `templates/control-plane-deployment.yaml` | readiness `/readyz`, liveness `/healthz` |
 | Control-plane rollout | `templates/control-plane-deployment.yaml` | rolling, one extra pod, none unavailable |

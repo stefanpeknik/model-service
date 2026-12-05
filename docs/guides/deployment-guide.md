@@ -1,11 +1,12 @@
 # Deployment Guide
 
-This guide takes an operator from the repository to a running release: build
-the three images, describe the cluster in an environment folder, install the
-Helm chart, check the rollout and upgrade it later without losing runs.
+From the repository to a running release: build the three images, describe
+the cluster in an environment folder, install the Helm chart, check the
+rollout, and upgrade it later without losing runs.
 
-Field meanings are in the [Configuration Reference](configuration-reference.md).
-Failures are in [Troubleshooting](troubleshooting.md).
+Every value is explained in the
+[Configuration Reference](configuration-reference.md). Failures are in
+[Troubleshooting](troubleshooting.md).
 
 ## What gets deployed
 
@@ -23,7 +24,8 @@ creates:
 | Secrets | `<release>-db`, `<release>-huggingface`, `<release>-mlflow` | Database password, database URL and provider-context key; the Hugging Face token; MLflow credentials (only when a username is given). |
 
 KubeRay adds the Service `<release>-serve-svc` (port 8000) in front of Ray
-Serve. The control plane calls it, and so do callers of raw inference.
+Serve. The control plane calls it (`controlPlane.rayServeOrigin` overrides
+the address), and so do callers of raw inference.
 
 ## Prerequisites
 
@@ -39,6 +41,8 @@ Serve. The control plane calls it, and so do callers of raw inference.
   file).
 - A Hugging Face token. The chart requires one even when no deployed model is
   gated.
+- MLflow credentials, if a worker file asks for them. The CPU and GPU worker
+  files of one existing environment require `secrets.mlflow.username`.
 - For the image build: SSH access to the Git host of the EMPAIA SDK fork that
   `pyproject.toml` names as a dependency.
 
@@ -66,6 +70,8 @@ podman build --ssh default -f deploy/images/Dockerfile.ray-gpu \
 Push all three. `--ssh default` forwards your SSH agent to the step that
 fetches the SDK. Each build ends with a smoke import of its entry points, and
 the GPU build fails if ONNX Runtime does not list the TensorRT provider.
+`Dockerfile.cpu` and `Dockerfile.gpu` in the same folder are not used by the
+chart.
 
 Both Ray images carry the same code. Serve imports every application on the
 head, so the CPU image has the models' dependencies too.
@@ -84,8 +90,9 @@ deploy/helm/environments/<environment>/
   pipelines/<id>.yaml  # optional patches over catalog/pipelines/<id>.yaml
 ```
 
-Start from an existing folder. The chart's own `deploy/helm/values.yaml`
-holds cluster-neutral defaults and a comment for each key.
+Start from a copy of an existing folder. The chart's own
+`deploy/helm/values.yaml` holds cluster-neutral defaults and a comment for
+each key.
 
 ### Values
 
@@ -106,7 +113,7 @@ rayGpuImage:
 storage:
   storageClassName: <storage-class>
 
-sharedStorageRoots: [/mnt/shared]   # roots callers may name in requests
+sharedStorageRoots: [/mnt/data]     # roots callers may name in requests
 
 controlPlane:
   image:
@@ -114,7 +121,7 @@ controlPlane:
     tag: "<tag>"
   sharedStorage:
     existingClaim: <shared-claim>
-    mountPath: /mnt/shared
+    mountPath: /mnt/data             # the chart's default
 ```
 
 The render fails, naming the key, while `environment`,
@@ -176,7 +183,8 @@ secrets:
 ```
 
 Leave the two database values out. The chart generates them on the first
-install and reads them back from the cluster on every upgrade.
+install and reads them back from the cluster on every upgrade. Git ignores
+`secrets.yaml`.
 
 ### Patches
 
@@ -232,8 +240,8 @@ kubectl -n <namespace> get pods
 kubectl -n <namespace> rollout status deployment/model-service-control-plane
 ```
 
-The control plane applies the database migrations when it starts, so it needs
-PostgreSQL to be up. Then ask it what it sees:
+The control plane applies the database migrations when it starts, so its
+pods become ready only after PostgreSQL is up. Then ask it what it sees:
 
 ```sh
 kubectl -n <namespace> port-forward svc/model-service-control-plane 8080:8080
@@ -266,15 +274,17 @@ models have replicas, while a scheduled execution waits for them.
 | A model or pipeline file in `catalog/`, a patch, or the `models` and `pipelines` values | `helm upgrade`. No image build. |
 | Anything under `src/`: a component, a data format, the service itself | Build and push new images, set the three tags, `helm upgrade`. |
 | Control-plane values | `helm upgrade`. The control plane rolls one pod at a time and never drops below its replica count. |
-| A worker file or a Ray image tag | `helm upgrade`. KubeRay brings up a second Ray cluster before it removes the old one, so the namespace needs room for both for a while. |
+| A worker file, a Ray image tag, or anything else in the Ray cluster's spec | `helm upgrade`. By default KubeRay then brings up a second Ray cluster and removes the old one once the new one serves, so the namespace needs room for both for a while. |
 
-A catalog-only upgrade does not restart the control plane. Kubelet updates
-the mounted ConfigMap some time after the upgrade, usually within a minute or
-two. The control plane looks at the files every `CATALOG_RELOAD_SECONDS` (10
-by default) and swaps the new catalog in. If the new catalog does not load,
-the old one keeps serving and `GET /healthz/catalog` answers 503 with the
-error. Ray Serve takes the same change from the RayService: a change of only
-the model document reconfigures that model's replicas in place.
+A catalog-only upgrade does not restart the control plane. Kubernetes
+updates the mounted ConfigMap with a delay, typically up to a minute or so.
+The control plane looks at the files every `CATALOG_RELOAD_SECONDS` (10 by
+default) and swaps the new catalog in. If the new catalog does not load, the
+old one keeps serving and `GET /healthz/catalog` answers 503 with the error.
+Ray Serve gets the same change through the RayService's Serve configuration,
+without a new cluster. A change of only the model document reaches the
+running replicas as a new `user_config`: each builds its model again, weights
+included, without a new replica.
 
 ## Updating safely
 
@@ -300,12 +310,15 @@ Before such a release, have no executions in flight:
 
 1. Stop submissions. Ask shared-storage callers to pause. For EMPAIA, stop
    routing jobs to this deployment or pick a window without any.
-2. Wait for the queue to drain. In the scheduler's database (schema
-   `model_service`) no execution may be `queued` or `running`:
+2. Wait for the queue to drain. In the scheduler's database (database, user
+   and schema are all named `model_service`) no execution may be `queued` or
+   `running`:
 
-    ```sql
-    SELECT status, count(*) FROM model_service.executions
-    WHERE status IN ('queued', 'running') GROUP BY status;
+    ```sh
+    kubectl -n <namespace> exec deployment/model-service-postgres -- \
+      psql -U model_service -d model_service -c \
+      "SELECT status, count(*) FROM model_service.executions
+       WHERE status IN ('queued', 'running') GROUP BY status;"
     ```
 
     Cancel what is left with `POST /v1/executions/{id}/cancel` and have its
@@ -339,8 +352,8 @@ MLflow artifacts are not cached. A replica downloads its artifact into a
 temporary folder at each start and removes it once the runtime has loaded it.
 
 A full claim shows when a replica starts: it cannot write its engine or its
-Hugging Face files and fails. To free space, delete the folders whose digest no deployed
-model has. `GET /<model-id>/describe` on Ray Serve gives the full digest.
+Hugging Face files and fails. To free space, delete the folders whose digest
+no deployed model has. `GET /v1/models` gives each deployed model's digest.
 Wait until a rollout has finished, because replicas of the previous version
 read their folders until they stop.
 

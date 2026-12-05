@@ -89,9 +89,10 @@ instead of adding a second one, and renaming a pipeline makes a new app.
 **Image.** An EMPAIA app normally names a container image. This one names
 `http::<target>/pipelines/<pipeline id>`, where `<target>` is this
 deployment's name among JES's HTTP targets (`empaia.marketplace.jesTarget`,
-`model-service` by default). JES resolves the target to a URL and posts the
-job to `<that URL>/pipelines/<pipeline id>`. The target's URL in JES must
-therefore be the control plane's `/v1/empaia` prefix:
+`model-service` by default). The job then arrives as
+`POST /pipelines/<pipeline id>` below the URL JES holds for that target, and
+the control plane serves that route under `/v1/empaia`. The target's URL in
+JES (its `JES_HTTP_TARGETS` setting) must therefore be
 `http://<release>-control-plane.<namespace>.svc.cluster.local:8080/v1/empaia`.
 That entry is part of the EMPAIA installation, not of this chart.
 
@@ -376,10 +377,10 @@ restart, is not repeated either: the execution fails with
 beyond the token's expiry, and neither does the last moment for reporting a
 failure, since the report needs the token.
 
-One accepted limit: the HTTP client may resend a `PUT` once when a reused
-connection drops before any answer arrives. A finalize or failure report
-that did land can then come back as rejected and be recorded as a rejection
-with a known outcome.
+One accepted limit: the SDK's HTTP client (aiohttp) may resend a `PUT` when a
+reused connection drops before any answer arrives. A finalize or failure
+report that did land can then come back as rejected and be recorded as a
+rejection with a known outcome.
 
 ## Enabling it
 
@@ -434,5 +435,3 @@ The App Service calls go through the EMPAIA SDK (`rationai.empaia.Client`), a
 Git dependency named in `pyproject.toml`. Marketplace and trigger calls use
 plain HTTP.
 
-Dated records of live runs against an EMPAIA test installation are kept in
-the repository's `docs/operations/` folder.

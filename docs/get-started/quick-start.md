@@ -1,13 +1,11 @@
 # Quick Start
 
-This page takes you from nothing to a heatmap of one slide, using `curl`
-against a Model Service that is already deployed. Deploying one is the
-[Deployment Guide](../guides/deployment-guide.md).
+This page gets a heatmap of one slide with `curl`, from a Model Service that
+is already deployed ([Deployment Guide](../guides/deployment-guide.md)).
 
-There is no one-command local server. The control plane needs PostgreSQL, and
-the models need Ray Serve and their weights, so a deployed instance is the
-realistic place to start. To work on the code without one, see
-[Development Setup](../guides/development.md).
+There is no one-command local server: the control plane needs PostgreSQL, and
+the models need Ray Serve and their weights. To work on the code without a
+deployment, see [Development Setup](../guides/development.md).
 
 ## What you need
 
@@ -43,8 +41,9 @@ check, see [HTTP API](../guides/http-api.md#base-url-and-authentication).
 curl "$API/v1/pipelines"
 ```
 
-The reply lists every deployed pipeline. One entry looks like this, with
-`parameters` and `providers` shortened:
+The reply lists every deployed pipeline. One entry looks like this, with one
+of its two parameters, the schema's `description` and the `providers` block
+left out:
 
 ```json
 {
@@ -62,12 +61,12 @@ The reply lists every deployed pipeline. One entry looks like this, with
   },
   "parameters": {
     "stride_fraction": {
-      "schema": {"type": "number", "minimum": 0.0625, "maximum": 1},
+      "schema": {"type": "number", "minimum": 0.0625, "maximum": 1, "multipleOf": 0.0625},
       "default": 0.5
     }
   },
   "models": ["prostate-classifier-1"],
-  "providers": {}
+  "providers": {"empaia": {}}
 }
 ```
 
@@ -80,8 +79,7 @@ one computes.
 ## 2. Schedule a run
 
 A whole slide takes minutes, and longer when a model's replica has to start
-first. Scheduling stores the run as an execution, returns at once, and lets
-you poll.
+first. Scheduling stores the run as an execution and returns at once.
 
 ```sh
 curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
@@ -109,7 +107,7 @@ The answer is `202 Accepted` with the new execution:
     "id": "d91a79b3-4c14-49e7-8131-d31304e96543",
     "pipeline_id": "prostate-heatmap",
     "models": ["prostate-classifier-1"],
-    "pipeline_digest": "6a114db81278a10151d1b7e2883c0d36bedc864c3e83b316ae3bb695eed03130",
+    "pipeline_digest": "96e557d023f45c14f217bbf3f36a5f9496e95ca52f889b791522e686eae13fb4",
     "status": "queued",
     "parameters": {"stride_fraction": 0.5, "min_valid_fraction": 0.0},
     "result": null,
@@ -146,7 +144,7 @@ replica or before a retry. Once it has succeeded, `result` names the file:
     },
     "models": {
       "prostate-classifier-1": {
-        "digest": "ec9a6c8da357bba1c83e9e85ae90d38c2567da8357c9fc8eac0403fb662967ad",
+        "digest": "d79f2f99e5c0085e06b0cfcccc0d63a27ef323764ad030e1461420048f6ce001",
         "weights_revision": "<what the loader fetched>",
         "execution_providers": ["TensorrtExecutionProvider", "CUDAExecutionProvider", "CPUExecutionProvider"]
       }
@@ -206,7 +204,7 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
       }'
 ```
 
-A value outside the limits, or a name the pipeline does not declare, is a
+A value the schema refuses, or a name the pipeline does not declare, is a
 `422`. The execution's `parameters` shows every value the run uses, defaults
 included.
 

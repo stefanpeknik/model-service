@@ -27,7 +27,8 @@ Ray cluster never restarts the control plane.
 Then look at what one model runs and at the cluster:
 
 ```sh
-# on Ray Serve (svc/model-service-serve-svc, port 8000)
+# Ray Serve, through the Service KubeRay creates for it
+kubectl -n <namespace> port-forward svc/model-service-serve-svc 8000:8000
 curl localhost:8000/<model-id>/describe   # digest, weights_revision, execution_providers
 
 kubectl -n <namespace> get rayservice model-service -o yaml   # per-application status and messages
@@ -37,8 +38,9 @@ kubectl -n <namespace> describe pod <pod>
 
 Logs:
 
-- **Control plane** (`kubectl logs deployment/model-service-control-plane`):
-  JSON lines with `time`, `level`, `logger`, `message`, the HTTP request's
+- **Control plane**
+  (`kubectl -n <namespace> logs deployment/model-service-control-plane`, which
+  picks one of the pods): JSON lines with `time`, `level`, `logger`, `message`, the HTTP request's
   `request_id` and, for scheduler work, the `execution_id`. A caller may send
   its own `X-Request-ID`; the response returns it.
 - **Pipeline runner**: JSON lines on the stdout of the CPU worker pod it
@@ -80,9 +82,9 @@ running in that case.
 **Symptom.** `helm upgrade` succeeded, `GET /v1/models` or `/v1/pipelines`
 still shows the old state, and `/healthz/catalog` says `loaded`.
 
-**Cause.** Kubelet has not yet updated the mounted ConfigMap. That can take a
-minute or two. The control plane then needs up to `CATALOG_RELOAD_SECONDS`
-(10) more. Each control-plane pod reloads on its own, so for a moment two
+**Cause.** Kubernetes has not yet updated the mounted ConfigMap, which
+typically takes up to a minute or so. The control plane then needs up to
+`CATALOG_RELOAD_SECONDS` (10) more. Each control-plane pod reloads on its own, so for a moment two
 pods can answer differently.
 
 **Fix.** Wait. A successful reload logs
@@ -126,8 +128,8 @@ expected and is the reason never to apply it; preview with
   `pipeline runner not ready: HTTP 503` or the runner's
   `model '<id>' has no replica ready yet`.
 - The runner logs `model <id> has no replica ready; requeueing`.
-- The RayService status shows the model's deployment as `UPSCALING` with a
-  message that replicas could not be scheduled.
+- The RayService status keeps the model's deployment in Ray's `UPSCALING`
+  state, with Ray's message about what it is waiting for.
 
 **Cause.** The runner asks each model `describe()` before a run and waits
 `model_wait_seconds` (60) for an answer. With `min_replicas: 0`, a first
@@ -151,8 +153,8 @@ Reasons:
 - A CPU worker group does not advertise the CPU marker resource
   (`cpuWorkerResource`), so nothing CPU-only can be placed anywhere.
 
-**Fix.** Read the message in the RayService status: it lists what the replica
-needs and what the cluster has. Then change the model's `resources` in its
+**Fix.** Read the message in the RayService status and the worker pod's
+events. Then change the model's `resources` in its
 file or patch, or the worker file. Do not raise `maximumBackoffSeconds` to
 "give it time": keep it at most half of the deployments'
 `downscale_delay_s`, or a replica that came up is gone again before the job
@@ -166,8 +168,8 @@ such as `["/my-model"]`.
 **Cause.** The control plane's catalog lists a model, or the runner, that Ray
 Serve does not expose. Right after an upgrade Serve may simply not have
 applied the new configuration yet. If it lasts, the application failed to
-deploy: the RayService status shows it as `DEPLOY_FAILED` with the Python
-error.
+deploy: the RayService status shows it in Ray's `DEPLOY_FAILED` state with
+the error.
 
 **Fix.** A failed application is almost always an import error in a new
 image or an invalid model document. Read the application's message in the
@@ -183,7 +185,7 @@ deployment in the RayService status.
 | --- | --- | --- |
 | A download error from `mlflow.artifacts.download_artifacts` | `MLFLOW_TRACKING_URI` is unset or unreachable from the worker, the worker has no proxy settings, or the server wants credentials. | Set `modelSettings.env.MLFLOW_TRACKING_URI` for the environment. Give the worker `MLFLOW_TRACKING_USERNAME` and `MLFLOW_TRACKING_PASSWORD` from the Secret `<release>-mlflow` in its worker file. |
 | `<uri> has sha256 <hex>, but the model pins <hex>` | The MLflow artifact under that URI is not the file the model's `loader.sha256` pins. It was overwritten, or a patch changed `loader.uri` and kept the base file's `sha256`. | Pin the new file's checksum, or point the URI at the original artifact. In a patch, `sha256: null` removes the pin. |
-| A 401 or 403 from the Hugging Face Hub | The repository is gated and the worker has no valid `HF_TOKEN`. | Put the token in `secrets.huggingface.token` and reference the Secret `<release>-huggingface` in the worker file. The account must have accepted the model's terms. |
+| An authorization error from the Hugging Face Hub | The repository is gated and the worker has no valid `HF_TOKEN`. | Put the token in `secrets.huggingface.token` and reference the Secret `<release>-huggingface` in the worker file. The account must have accepted the model's terms. |
 | `No space left on device` under the cache root or `HF_HOME` | A cache claim is full. Nothing prunes the caches. | Delete the folders of digests no deployed model has ([Deployment Guide](deployment-guide.md#the-caches-only-grow)), or enlarge the claim. |
 | The application's `runtime_env` setup times out | Setup took longer than `modelSettings.setupTimeoutSeconds`. | Raise it. |
 | A TensorRT build that takes many minutes | Not an error. The first start after a digest change builds the engine again. | Wait. Later starts read the engine from the cache. |
@@ -262,7 +264,9 @@ The scheduler adds its own codes:
 | `execution_deadline_exceeded` | The execution's deadline passed while it was queued, requeued or running. Most often a model that never became ready: see [A model stays cold](#a-model-stays-cold). |
 | `processing_attempts_exhausted` | Attempts were abandoned (their control-plane pod died or lost its lease) as many times as `PROCESSING_ATTEMPTS` allows. Look for control-plane restarts and database outages. |
 | `run_outcome_unknown` | The connection to the runner broke after the run was sent, or the runner answered something unreadable. Typical when a worker pod is replaced or evicted in the middle of a run. It is retried. |
-| `provider_finish_attempts_exhausted` | The result could not be delivered within `PROVIDER_FINISH_ATTEMPTS`. For shared storage, check that the output root is writable from the control plane. |
+| `invalid_run_request` | The runner refused the stored request: an input file is gone, the root is not mounted or not allowed on the worker, or the stored document does not load with the runner's code. The message says which. Not retried. |
+| `output_unavailable` | The run finished, but the control plane could not move its file to `output_path` in any of the `PROVIDER_FINISH_ATTEMPTS` tries. Check that the control plane mounts the shared volume read-write at the same path as the workers. |
+| `provider_finish_attempts_exhausted` | Deliveries of the result were abandoned (their control-plane pod died or lost its lease) as many times as `PROVIDER_FINISH_ATTEMPTS` allows. |
 | `provider_finish_outcome_unknown` | A delivery was interrupted after it may have written something. It is not retried, because a second write could duplicate the first. Check the destination by hand. |
 | `protected_context_unreadable` | The stored provider credentials cannot be decrypted: `PROVIDER_CONTEXT_KEY` is not the key they were stored with. Restore the Secret `<release>-db`; do not generate a new key over a database with executions in flight. |
 | `stored_execution_undecodable` | The execution was written by a version whose stored format this version cannot read. Drain the queue before such a release. |
@@ -299,7 +303,7 @@ caller's typo:
 | A worker pod stays `Pending` | The cluster cannot schedule it: no node with that much CPU, memory or the GPU resource the pod requests, or a namespace quota. | `kubectl describe pod` names the reason. Lower the worker's requests or free capacity. During a Ray image or worker change two Ray clusters exist for a while and both count against the quota. |
 | A worker pod is `Evicted`, with an event about `ephemeral-storage` or an `emptyDir` limit | Stitched maps in `TMPDIR` outgrew `tmpDir.size` or the pod's `ephemeral-storage` limit. | Raise both, or lower the runs one worker executes at once ([Deployment Guide](deployment-guide.md#local-disk-for-stitched-maps)). |
 | A worker container is `OOMKilled` | The processes on the pod used more memory than its limit. Ray only reserves what `resources.memory_gib` and the runner's `memory` say; it does not enforce it. | Raise the pod's memory limit above the sum of the replicas Ray may place on it plus Ray's overhead, and raise `memory_gib` so Ray places fewer replicas per worker. |
-| The control plane is `OOMKilled` or slow to publish | Its limit is 512 MiB by default, and with EMPAIA it builds pixelmap pyramids in memory. | Raise `controlPlane.resources`. |
+| The control plane is `OOMKilled` or slow to publish | Its limit is 512 MiB by default, and with EMPAIA it reads each score grid and builds the pixelmap from it. | Raise `controlPlane.resources`. |
 | Runs fail with `run_outcome_unknown` or `model_failed` in bursts | Worker pods are being replaced under running work: an eviction, an OOM kill, a rollout, or the autoscaler removing a worker. | Find the pod event that matches the time. |
 
 ## EMPAIA jobs

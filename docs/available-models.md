@@ -48,9 +48,8 @@ Run them through the control plane, as the
 
 Each deployed model has its own route on Ray Serve, `POST /<model-id>/`. It
 takes one tile and returns the model's output for it. The request does not
-pass through the control plane, so it goes to the Ray Serve address, which
-the chart exposes inside the cluster as the Service `<release>-serve-svc` on
-port 8000:
+pass through the control plane. It goes to Ray Serve, which KubeRay exposes
+inside the cluster as the Service `<release>-serve-svc` on port 8000:
 
 ```sh
 export SERVE=http://<release>-serve-svc.<namespace>.svc.cluster.local:8000
@@ -77,7 +76,7 @@ batches itself, see
 [Queues and Backpressure](architecture/queues-and-backpressure.md#batching-in-the-model-host).
 
 The example sends a black 512 × 512 tile to `prostate-classifier-1` with the
-`lz4` command-line tool, which writes the same frame format. The tile is
+`lz4` command-line tool, which reads and writes LZ4 frames. The tile is
 3 × 512 × 512 = 786432 bytes.
 
 ```sh
@@ -102,8 +101,9 @@ od -A n -t f4 score.raw                    # the score as a float
 | `422` | `x-input-shape` differs from the declared shape, or the body is not one whole LZ4 frame of exactly that many bytes. |
 
 Both use the control plane's error envelope with the code `invalid_request`,
-see [HTTP API](guides/http-api.md#errors). When the model's queue is full,
-Ray Serve itself refuses the request with `503`.
+see [HTTP API](guides/http-api.md#errors). When the model's queue
+(`serving.max_queued_requests`) is full, Ray Serve itself refuses the request
+with `503`, without that envelope.
 
 A model that has scaled to zero starts a replica on the first request. That
 replica has to fetch the weights and may build a TensorRT engine, which can
@@ -121,7 +121,7 @@ curl "$SERVE/prostate-classifier-1/describe"
 ```json
 {
   "id": "prostate-classifier-1",
-  "digest": "ec9a6c8da357bba1c83e9e85ae90d38c2567da8357c9fc8eac0403fb662967ad",
+  "digest": "d79f2f99e5c0085e06b0cfcccc0d63a27ef323764ad030e1461420048f6ce001",
   "weights_revision": "<what the loader fetched>",
   "execution_providers": ["TensorrtExecutionProvider", "CUDAExecutionProvider", "CPUExecutionProvider"]
 }

@@ -173,7 +173,7 @@ answers `200` with a [result](#results):
   },
   "models": {
     "prostate-classifier-1": {
-      "digest": "ec9a6c8da357bba1c83e9e85ae90d38c2567da8357c9fc8eac0403fb662967ad",
+      "digest": "d79f2f99e5c0085e06b0cfcccc0d63a27ef323764ad030e1461420048f6ce001",
       "weights_revision": "<what the loader fetched>",
       "execution_providers": ["TensorrtExecutionProvider", "CUDAExecutionProvider", "CPUExecutionProvider"]
     }
@@ -189,10 +189,7 @@ Other answers, all in the [error envelope](#errors):
 | `422` | `invalid_request` | The body, a parameter, the inputs, the root, a path or the deadline is not acceptable. |
 | `429` | `pipeline_runner_backpressure` | The runner has no capacity, or a model has no replica ready yet. Retryable. A `Retry-After` header in seconds is set when the runner gave one. |
 | `503` | `pipeline_runner_unavailable` | The connection to the runner failed after the run was sent, so the run may have happened. Or the runner's replica was not configured yet. Retryable. |
-| `503` | a run failure code with `retryable: true` | For example `model_failed` or `model_contract_mismatch`. |
-| `504` | `run_deadline_exceeded` | `deadline_at` passed. |
-| `502` | `invalid_model_output` | A model returned something that breaks its declared output. |
-| `500` | `run_internal_error` and other final failures | Sending the request again will fail again. |
+| `503`, `504`, `502`, `500` | a [run failure code](#run-failure-codes) | The run started and failed. `503` when `retryable` is true, otherwise the status that table gives. |
 
 ## Scheduled run
 
@@ -238,7 +235,7 @@ Both `202` and `200` return:
     "id": "d91a79b3-4c14-49e7-8131-d31304e96543",
     "pipeline_id": "prostate-heatmap",
     "models": ["prostate-classifier-1"],
-    "pipeline_digest": "6a114db81278a10151d1b7e2883c0d36bedc864c3e83b316ae3bb695eed03130",
+    "pipeline_digest": "96e557d023f45c14f217bbf3f36a5f9496e95ca52f889b791522e686eae13fb4",
     "status": "queued",
     "parameters": {"stride_fraction": 1.0, "min_valid_fraction": 0.0},
     "result": null,
@@ -253,7 +250,7 @@ Both `202` and `200` return:
 
 | Status | Code | When |
 | --- | --- | --- |
-| `404` | `unknown_pipeline` | No deployed pipeline has this ID. |
+| `404` | `unknown_pipeline` | No deployed pipeline has this ID. Checked first, also for a repeated key. |
 | `409` | `schedule_conflict` | The key was used for a different request. |
 | `422` | `invalid_request` | The header is missing or not a UUID, or the body, a parameter, the inputs, the root or a path is not acceptable. |
 | `503` | `scheduling_unavailable` | The database does not answer. Retryable, and safe to repeat with the same key. |
@@ -308,9 +305,8 @@ curl -X POST "$API/v1/executions/d91a79b3-4c14-49e7-8131-d31304e96543/cancel"
 
 Cancels an execution that has not finished and returns it with the status
 `cancelled`. A running attempt is stopped, and nothing it wrote reaches
-`output_path`. Cancelling an
-execution that already ended changes nothing and returns it as it is. An
-unknown ID is `404` `unknown_execution`.
+`output_path`. Cancelling an execution that already ended changes nothing
+and returns it as it is. An unknown ID is `404` `unknown_execution`.
 
 All three routes answer `503` `scheduling_unavailable` when the database does
 not answer.
@@ -390,15 +386,15 @@ above.
 | `processing_attempts_exhausted` | Attempts kept getting lost, for example to restarts, until none were left. |
 | `run_outcome_unknown` | The connection to the runner failed during the last attempt, so it is not known whether that run finished. |
 | `invalid_run_request` | The runner refused the stored request, for example because an input file disappeared after admission. |
-| `output_unavailable` | The run finished but its file could not be moved to `output_path`. |
-| `provider_finish_attempts_exhausted` | Delivering the result kept getting interrupted until no attempt was left. |
+| `output_unavailable` | The run finished but its file could not be moved to `output_path`, in any of the `PROVIDER_FINISH_ATTEMPTS` tries. |
+| `provider_finish_attempts_exhausted` | Delivering the result kept getting interrupted, for example by restarts, until no attempt was left. |
 | `provider_finish_outcome_unknown` | Delivering the result was interrupted after it began. Does not occur for runs of this API. |
 | `protected_context_unreadable` | The execution's stored state cannot be decrypted, for example after the key changed. |
 | `stored_execution_undecodable` | The execution's stored record cannot be read by this version of the service. |
 
-A retryable failure is retried up to the deployment's `PROCESSING_ATTEMPTS`.
-When the last attempt fails too, the execution fails with that attempt's
-code. [Request Lifecycle](../architecture/request-lifecycle.md) explains
+A retryable run failure is retried until the deployment's
+`PROCESSING_ATTEMPTS` are used up. The execution then fails with the last
+attempt's code. [Request Lifecycle](../architecture/request-lifecycle.md) explains
 attempts and retries.
 
 ## Health routes
@@ -409,7 +405,7 @@ These answer plain JSON, not the error envelope, except `/readyz`.
 | --- | --- | --- |
 | `GET /healthz` | `{"status": "ok"}` | `{"status": "worker stopped"}` or `{"status": "catalog watcher stopped"}`. The process can no longer run executions or pick up catalog changes. The chart uses this as the liveness probe. |
 | `GET /readyz` | `{"status": "ok"}` | Error envelope with `scheduling_unavailable`: the database does not answer. The chart uses this as the readiness probe. |
-| `GET /healthz/deployments` | `{"status": "ready", "missing_routes": []}` | `{"status": "missing_applications", "missing_routes": ["/episeg-1"]}` when Ray Serve lacks the route of a model or of the runner, or `{"status": "unreachable", …}` when Ray Serve does not answer. |
+| `GET /healthz/deployments` | `{"status": "ready", "missing_routes": []}` | `{"status": "missing_applications", "missing_routes": ["/episeg-1"]}` when Ray Serve lacks the route of a model or of the runner (`/pipelines`), or `{"status": "unreachable", "missing_routes": []}` when Ray Serve does not answer. |
 | `GET /healthz/catalog` | `{"status": "loaded", "error": null}` | `{"status": "reload_failed", "error": "<catalog error>"}`: the mounted catalog did not load, and the control plane keeps serving the one before it. |
 
 `/healthz/deployments` compares the catalog with the routes Ray Serve

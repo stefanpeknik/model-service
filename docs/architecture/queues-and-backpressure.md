@@ -45,18 +45,14 @@ batching: {max_size: 256, wait_s: 0.05}
   Tiles that arrive meanwhile form the next batch.
 - If the runtime fails, every tile of that batch gets the error.
 
-The host has its own batcher in `src/model_service/model_host/batching.py`.
-It behaves like Ray's `@serve.batch` but runs on any event loop, so the host
-is tested without a Serve replica.
+The batcher is the host's own (`src/model_service/model_host/batching.py`),
+not Ray's `@serve.batch`.
 
 `max_size` is also the largest batch the runtime is built for, for example
 the TensorRT engine's profile, and it is part of the model's digest. `wait_s`
 is not. A larger `max_size` raises throughput and GPU memory use. A larger
 `wait_s` fills batches better under light load and adds up to that much
 latency to a lone tile.
-
-The `pre` and `post` transforms are not batched. They run per tile, so a
-tile's result does not depend on which tiles shared its batch.
 
 ## Serve queues per model
 
@@ -68,7 +64,7 @@ and then waits in that replica's batcher.
 | --- | --- | --- |
 | `max_ongoing_requests` | 2 × `batching.max_size` | Tiles one replica holds at once, in the batcher or in the runtime. |
 | `max_queued_requests` | 16 × `batching.max_size` | Tiles a caller may have waiting for a replica before Serve refuses more. |
-| `target_ongoing_requests` | `batching.max_size` / 2 | Tiles per replica the autoscaler aims for. |
+| `target_ongoing_requests` | `batching.max_size` / 2, at least 1 | Tiles per replica the autoscaler aims for. |
 | `min_replicas` | 0 | Replicas kept when idle. At 0 the model scales to zero. |
 | `max_replicas` | 4 | The most replicas. |
 | `downscale_delay_s` | Ray's default, 600 | Seconds of low load before a replica is removed. |
@@ -82,8 +78,8 @@ Keep `max_ongoing_requests` at or above `max_size`. A replica never holds
 more tiles than `max_ongoing_requests`, so a lower value means no batch can
 fill and every batch waits out `wait_s`.
 
-When the queue is full, Serve refuses the call. A raw HTTP request gets a
-`503`. Inside a pipeline run the refused call counts as a failed model call:
+When the queue is full, Serve refuses the call. A raw HTTP request gets
+Serve's default answer for that, a `503`. Inside a pipeline run the refused call counts as a failed model call:
 the runner repeats it, up to three calls in all, and then fails the run with
 the retryable code `model_failed`.
 
@@ -129,7 +125,7 @@ chart sets them under `pipelineRunner.deployment`:
 | `max_queued_requests` | 4 | Runs waiting for a runner replica before Serve refuses more. |
 | `autoscaling_config.min_replicas`, `max_replicas` | 0, 4 | The runner scales to zero when idle. |
 | `autoscaling_config.target_ongoing_requests` | 2 | Runs per replica the autoscaler aims for. |
-| `backpressure_config` | `status_code: 429`, `retry_after_s: 5` | Passed to Serve as written: refuse a run with `429` and `Retry-After: 5` when the queue is full. |
+| `backpressure_config` | `status_code: 429`, `retry_after_s: 5` | A Ray Serve deployment option: refuse a run with `429` and `Retry-After: 5` when the queue is full, instead of Serve's default `503`. |
 | `ray_actor_options` | 8 CPUs, 12 GiB | What one replica reserves. |
 
 A refused run never started, so nothing has to be undone. The control plane

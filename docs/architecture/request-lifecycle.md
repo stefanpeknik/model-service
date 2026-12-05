@@ -71,11 +71,12 @@ The control plane keeps no record of a synchronous run and never retries it.
 
 `POST /v1/pipelines/{id}/schedule` does the following before it answers:
 
-1. The idempotency key and a fingerprint of the request (pipeline, body,
-   timeout) identify the submission. If an execution with that key exists,
-   it is returned and nothing else happens. The same key with another
-   fingerprint is a `409`.
-2. The deadline is set: now plus the requested timeout, or the default.
+1. A pipeline that is not deployed is a `404`. Then the idempotency key and
+   a fingerprint of the request (pipeline, body, timeout) identify the
+   submission. If an execution with that key exists, it is returned and
+   nothing else happens. The same key with another fingerprint is a `409`.
+2. The deadline is set: now plus the requested timeout, capped at the
+   maximum, or plus the default.
 3. The shared-storage provider checks the request on the control plane's own
    mount of the storage: the root is allowed, each input is an existing file
    below it, and the output path is neither an input nor a directory.
@@ -162,8 +163,8 @@ Each control-plane replica runs one scheduler worker. It polls every
    `PROVIDER_FINISH_ATTEMPTS` times.
 
 A failed or cancelled execution gets one more piece of work, a report. For
-shared storage the report removes the `.attempts/` directory. The execution
-shows `provider_pending: true` until that is done.
+shared storage the report removes the execution's `.attempts/` directory.
+The execution shows `provider_pending: true` until that is done.
 
 ### Deadline and cancellation
 
@@ -281,7 +282,7 @@ first batch instead of producing a plausible heatmap.
 | The runner replica | `503` `pipeline_runner_unavailable`: the outcome is unknown. Call again. | The attempt fails as `run_outcome_unknown` and is retried from the first tile. |
 | The control-plane replica holding the request | The connection drops and the run is abandoned. Call again. | The lease expires after at most `LEASE_SECONDS`, and another replica takes the execution over as a new attempt. |
 | PostgreSQL, for a short time | Not affected. | The running attempt continues. Renewal and settlement are retried for up to one lease. New requests get `503` `scheduling_unavailable`. |
-| The whole Ray cluster, as a chart upgrade may cause | Fails as above. | Attempts in flight fail and are retried. Waiting for the new runner and model replicas costs no attempt. |
+| The whole Ray cluster, as when an upgrade makes KubeRay replace it | Fails as above. | Attempts in flight fail and are retried. Waiting for the new runner and model replicas costs no attempt. |
 
 Two things follow for operators. A deploy does not lose scheduled runs, but
 it makes the ones in flight start over, so a long run during a busy rollout
