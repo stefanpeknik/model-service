@@ -1,166 +1,146 @@
-# Available Models & Endpoints
+# Available Models and Pipelines
 
-This document outlines the models currently running on the Model Service. It provides the necessary details for SDK developers and clients to construct valid requests, including the endpoints, expected input formats, and output formats.
+What the catalog holds today, and how to send a single tile straight to a
+model. The generated reference has every detail:
+[Models](reference/models.md) and [Pipelines](reference/pipelines.md).
 
-## Overview of Endpoints
+The catalog is the set of files in `catalog/`. Which of them a deployment
+runs is that environment's choice, through the chart values `models` and
+`pipelines`. To see what an instance runs, ask it:
 
-All endpoints receive and return data over HTTP using `POST` requests. To minimize network overhead, image payloads and tensor outputs are compressed using **LZ4**.
-
-| Application Name          | Route Prefix             | Model Type                    |
-| ------------------------- | ------------------------ | ----------------------------- |
-| **Prostate Classifier 1** | `/prostate-classifier-1` | Binary Classification         |
-| **Episeg 1**              | `/episeg-1`              | Semantic Segmentation         |
-| **Virchow2**              | `/virchow2`              | Foundation Model / Embeddings |
-| **Prov-GigaPath**         | `/prov-gigapath`         | Foundation Model / Embeddings |
-| **Heatmap Builder**       | `/heatmap-builder`       | Pipeline / Custom Builder     |
-
----
-
-## Model Specifications
-
-### 1. Binary Classifier (`/prostate-classifier-1`)
-
-A binary classification model (e.g., tumor vs. normal tissue).
-
-- **Input**: LZ4-compressed raw bytes of an image (RGB format).
-  - The model converts these bytes back to a NumPy array (`uint8`) of shape `(tile_size, tile_size, 3)`.
-- **Output**: A single floating-point number representing the classification score.
-
-**SDK example**:
-
-```python
-from rationai import Client
-
-with Client() as client:
-    score = client.models.classify_image(model="prostate-classifier-1", image=image, timeout=30.0)
-    print(f"Classification score: {score}")
+```sh
+curl "$API/v1/models"
+curl "$API/v1/pipelines"
 ```
 
-### 2. Semantic Segmentation (`/episeg-1`)
+## Models
 
-A semantic segmentation model yielding a prediction map over the input image.
+| Model | Takes, per tile | Gives, per tile |
+| --- | --- | --- |
+| [`prostate-classifier-1`](reference/models.md#prostate-classifier-1) | RGB tile, 512 × 512 px at 0.468 µm/px | One cancer score in 0..1 |
+| [`episeg-1`](reference/models.md#episeg-1) | RGB tile, 1024 × 1024 px at 0.468 µm/px | A 1024 × 1024 map of epithelium scores in 0..1 |
+| [`virchow2`](reference/models.md#virchow2) | RGB tile, 224 × 224 px at 0.5 µm/px | Two embedding vectors of 1280 numbers, `global` and `local_mean` |
+| [`prov-gigapath`](reference/models.md#prov-gigapath) | RGB tile, 256 × 256 px at 0.5 µm/px | One embedding vector of 1536 numbers, `tile` |
 
-- **Input**: LZ4-compressed raw bytes of an image (`uint8`).
-  - Expected layout before compression is `(tile_size, tile_size, 3)`.
-- **Output**: LZ4-compressed sequence of bytes representing an `np.float16` NumPy array.
-  - The client SDK should decompress this buffer and reconstruct the float16 array.
-- **SDK example**:
+Every model takes `uint8` tiles with the channels first, `(3, height, width)`,
+and returns `float32`. Normalisation and resizing are part of the model file,
+so a caller sends plain pixels.
 
-```python
-from rationai import Client
+## Pipelines
 
-with Client() as client:
-    seg = client.models.segment_image(model="episeg-1", image=image, timeout=30.0)
-    # `seg` is returned as a NumPy array (float16 when configured). SDK handles LZ4 decompression.
-    print(seg.shape)
+| Pipeline | Calls | Writes |
+| --- | --- | --- |
+| [`prostate-heatmap`](reference/pipelines.md#prostate-heatmap) | `prostate-classifier-1` | `heatmap`, a [`score_grid`](reference/formats.md#score_grid) (`.npz`) |
+| [`prostate-heatmap-mask`](reference/pipelines.md#prostate-heatmap-mask) | `prostate-classifier-1` | `heatmap`, a `score_grid`. Takes the tissue mask as a second input file instead of detecting tissue. |
+| [`episeg-heatmap`](reference/pipelines.md#episeg-heatmap) | `episeg-1` | `heatmap`, a `score_grid` with one score per pixel |
+| [`virchow2-embeddings`](reference/pipelines.md#virchow2-embeddings) | `virchow2` | `embeddings`, an [`embedding_table`](reference/formats.md#embedding_table) (`.h5`) |
+| [`prov-gigapath-embeddings`](reference/pipelines.md#prov-gigapath-embeddings) | `prov-gigapath` | `embeddings`, an `embedding_table` |
+
+Each pipeline reads a `slide`, analyses the tiles that lie on tissue, and
+writes one file. All take an optional `region_of_interest` and the parameters
+`stride_fraction` and `min_valid_fraction`. `prostate-heatmap` is also
+offered as an [EMPAIA app](architecture/empaia.md).
+
+Run them through the control plane, as the
+[Quick Start](get-started/quick-start.md) shows.
+
+## Raw inference
+
+Each deployed model has its own route on Ray Serve, `POST /<model-id>/`. It
+takes one tile and returns the model's output for it. The request does not
+pass through the control plane, so it goes to the Ray Serve address, which
+the chart exposes inside the cluster as the Service `<release>-serve-svc` on
+port 8000:
+
+```sh
+export SERVE=http://<release>-serve-svc.<namespace>.svc.cluster.local:8000
 ```
 
-### 3. Virchow2 (`/virchow2`)
+The contract is the same for every model.
 
-A versatile foundation model (Virchow2) used primarily for generating embeddings or classification features.
+**Request**
 
-- **Input**: LZ4-compressed raw bytes of a tissue tile image (`uint8`, shape `(tile_size, tile_size, 3)`).
-- **Output**: Output tensor matching the user's requested specification.
-- **Headers**:
-  - `x-output-dtype` (optional, default: `float32`): Sets the return precision. Can be `float32` or `float16`.
-  - `x-pool-tokens` (optional, default: `true`): If `true`, returns a pooled result (usually `class_token` and `mean` patch tokens). If `false`, returns unpooled raw outputs.
-- **SDK example**:
+- Body: one LZ4 frame holding the tile's bytes in the model's declared input
+  type and shape, in C order. For an image that is `uint8`, channels first.
+- Header `x-input-shape`: that shape as comma-separated integers, for example
+  `3,512,512`. It must equal the model's declared input shape, which
+  `GET /v1/models/<model-id>` shows under `declaration.input.shape`.
 
-```python
-from rationai import Client
-import numpy as np
+**Reply**
 
-with Client() as client:
-  emb = client.models.embed_image(
-    model="virchow2",
-    image=image,
-    output_dtype=np.float16,
-    timeout=30.0,
-    pool_tokens=False,
-  )
-  print(emb.shape)
+- Body: `application/octet-stream`, one LZ4 frame holding the output's
+  `float32` bytes in C order.
+- Header `x-output-shape`: the output's shape, for example `1,1,1`.
+
+One request carries one tile. The replica groups concurrent requests into
+batches itself, see
+[Queues and Backpressure](architecture/queues-and-backpressure.md#batching-in-the-model-host).
+
+The example sends a black 512 × 512 tile to `prostate-classifier-1` with the
+`lz4` command-line tool, which writes the same frame format. The tile is
+3 × 512 × 512 = 786432 bytes.
+
+```sh
+head -c 786432 /dev/zero > tile.raw
+
+lz4 -c tile.raw \
+  | curl -sS -X POST "$SERVE/prostate-classifier-1/" \
+      -H "x-input-shape: 3,512,512" \
+      --data-binary @- \
+      -D reply-headers.txt \
+  | lz4 -d -c > score.raw
+
+grep -i x-output-shape reply-headers.txt   # x-output-shape: 1,1,1
+od -A n -t f4 score.raw                    # the score as a float
 ```
 
-### 4. Prov-GigaPath (`/prov-gigapath`)
+**Errors**
 
-A foundation model for pathology tile embeddings (Prov-GigaPath).
+| Status | When |
+| --- | --- |
+| `400` | `x-input-shape` is missing or is not comma-separated integers. |
+| `422` | `x-input-shape` differs from the declared shape, or the body is not one whole LZ4 frame of exactly that many bytes. |
 
-- **Input**: LZ4-compressed raw bytes of a tissue tile image (`uint8`, shape `(tile_size, tile_size, 3)`).
-- **Output**: Output tensor matching the user's requested precision.
-- **Headers**:
-  - `x-output-dtype` (optional, default: `float32`): Sets the return precision (for example `float16`).
-- **SDK example**:
+Both use the control plane's error envelope with the code `invalid_request`,
+see [HTTP API](guides/http-api.md#errors). When the model's queue is full,
+Ray Serve itself refuses the request with `503`.
 
-```python
-from rationai import Client
-import numpy as np
+A model that has scaled to zero starts a replica on the first request. That
+replica has to fetch the weights and may build a TensorRT engine, which can
+take minutes, so give the first call a long timeout.
 
-with Client() as client:
-  emb = client.models.embed_image(
-    model="prov-gigapath",
-    image=image,
-    output_dtype=np.float16,
-    timeout=30.0,
-  )
-  print(emb.shape)
+The route trusts whatever reaches it on the cluster network. It has no
+authentication.
+
+### What a model is running
+
+```sh
+curl "$SERVE/prostate-classifier-1/describe"
 ```
 
-### 5. Heatmap Builder (`/heatmap-builder`)
-
-A processing pipeline element for aggregating inferences into spatial heatmaps.
-
-- **Input**: Typically takes standard HTTP POST requests with localized predictions to stitch into a global heatmap representations.
-- **Output**: Heatmap data structure (format depends on the implemented builder logic).
-- **SDK example**:
-
-```python
-from rationai import Client
-
-with Client() as client:
-  client.slide.heatmap(
-    model="prostate-classifier-1",
-    slide_path="/mnt/data/slide.mrxs",
-    tissue_mask_path="/mnt/data/mask.tif",
-    output_path="/mnt/data/output_heatmap.tif",
-    stride_fraction=0.5,
-    output_bigtiff_tile_height=512,
-    output_bigtiff_tile_width=512,
-    timeout=1000,
-  )
+```json
+{
+  "id": "prostate-classifier-1",
+  "digest": "ec9a6c8da357bba1c83e9e85ae90d38c2567da8357c9fc8eac0403fb662967ad",
+  "weights_revision": "<what the loader fetched>",
+  "execution_providers": ["TensorrtExecutionProvider", "CUDAExecutionProvider", "CPUExecutionProvider"]
+}
 ```
 
----
+`digest` equals the one `GET /v1/models/<model-id>` reports when the replica
+runs the catalog's version of the model. `execution_providers` shows what the
+runtime runs on, so a fallback from the GPU to the CPU is visible. Like the
+raw route, this call starts a replica if none is running.
 
-## SDK Integration Patterns
+## When to use a pipeline instead
 
-The RationAI SDK provides convenient methods for interacting with each model type. All image data is automatically compressed with LZ4 before transmission, and responses are automatically decompressed.
+Use raw inference when you already have tiles and want the model's numbers
+for each: a notebook, a test of new weights, a client that does its own
+tiling.
 
-### Using the RationAI Client
-
-Initialize the client and call model methods:
-
-```python
-from rationai import Client
-from PIL import Image
-import numpy as np
-
-with Client() as client:
-  image = Image.open("tissue_sample.tiff")
-
-  # Binary classification
-  score = client.models.classify_image(model="prostate-classifier-1", image=image)
-  print(f"Classification score: {score}")
-
-  # Semantic segmentation
-  segmentation = client.models.segment_image(model="episeg-1", image=image)
-  print(f"Segmentation shape: {segmentation.shape}")  # (num_classes, height, width)
-
-  # Embedding with custom options
-  embedding = client.models.embed_image(
-    model="virchow2",
-    image=image,
-    output_dtype=np.float16,
-    pool_tokens=False,
-  )
-  print(f"Embedding shape: {embedding.shape}")
-```
+Use a pipeline when you have a slide. It finds the tissue, reads the tiles at
+the resolution the model needs, calls the model, puts the results back
+together and writes one file. It also checks that the model running is the
+one the catalog describes, and a scheduled run retries after a failure. Start
+with the [Quick Start](get-started/quick-start.md). If no pipeline does what
+you need, [add one](guides/adding-pipelines.md).
