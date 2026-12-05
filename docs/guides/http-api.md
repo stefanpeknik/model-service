@@ -1,6 +1,6 @@
 # HTTP API
 
-Every route of the control plane, with its request and its answers. The [Quick Start](../get-started/quick-start.md) shows the common path through them. Terms are in the [Glossary](../glossary.md).
+Every route of the control plane. The [Quick Start](../get-started/quick-start.md) shows the common path. Terms are in the [Glossary](../glossary.md).
 
 - `GET /v1/models`: List the deployed models.
 - `GET /v1/models/{model_id}`: One model
@@ -12,24 +12,22 @@ Every route of the control plane, with its request and its answers. The [Quick S
 - `POST /v1/executions/{execution_id}/cancel`: Cancel an execution
 - `GET /healthz`, `/readyz`, `/healthz/deployments`, `/healthz/catalog`: Health, see [Health Routes](#health-routes)
 
-There is no `GET /v1/pipelines/{pipeline_id}`. The list holds everything about each pipeline.
-
-Raw inference on one tile is not part of this API. It goes to the model's own route on Ray Serve, described in [Available Models and Pipelines](../available-models.md#raw-inference).
+There is no `GET /v1/pipelines/{pipeline_id}`. Raw inference on one tile goes to the model's own route, see [Available Models and Pipelines](../available-models.md#raw-inference).
 
 ## Base URL and Authentication
 
-The control plane listens on port 8080. The chart exposes it inside the cluster as the Service `<release>-control-plane`. The examples use:
+The control plane is the Service `<release>-control-plane` on port 8080. The examples use:
 
 ```bash
 export API=http://<release>-control-plane.<namespace>.svc.cluster.local:8080
 ```
 
-**Authentication is off by default.** The service as shipped accepts every request as anonymous and allows every action, so the network is the only guard. The code has two hooks for a deployment that needs more, in `src/model_service/http/auth.py`:
+**Authentication is off by default.** Every request is accepted, so the network is the only guard. `src/model_service/http/auth.py` has two hooks for a deployment that needs more:
 
-- an `Authenticator` turns a request into a caller or refuses it with `401` `unauthenticated` and the header `WWW-Authenticate: Bearer`;
-- an `Authorizer` decides whether that caller may perform the route's action, and refuses with `403` `forbidden`.
+- `Authenticator`: turns a request into a caller or refuses with `401` `unauthenticated`.
+- `Authorizer`: decides whether that caller may perform the route's action, or refuses with `403` `forbidden`.
 
-Each route is tagged with one action, which is what an `Authorizer` sees:
+Each route is tagged with one action:
 
 - `read_catalog`: `GET /v1/models`, `GET /v1/models/{model_id}`, `GET /v1/pipelines`
 - `run`: `POST /v1/pipelines/{pipeline_id}/run`
@@ -37,7 +35,7 @@ Each route is tagged with one action, which is what an `Authorizer` sees:
 - `read_execution`: `GET /v1/executions/{execution_id}`, `POST /v1/executions/lookup`
 - `cancel_execution`: `POST /v1/executions/{execution_id}/cancel`
 
-Every response carries an `X-Request-ID` header. The control plane takes the one you send or makes one, and writes it into each of the request's log lines.
+Every response carries an `X-Request-ID` header, the one you sent or a new one. It is in each of the request's log lines.
 
 ## Catalog Routes
 
@@ -51,7 +49,7 @@ Returns a list. Each model has:
 
 - `id`: The model's ID, its file name in `catalog/models/`.
 - `declaration`: The model file after the environment's patch, as JSON.
-- `digest`: SHA-256 of what decides the model's outputs. A run's result repeats it.
+- `digest`: SHA-256 of what decides the model's outputs.
 - `pipelines`: IDs of the deployed pipelines that call the model.
 
 ### `GET /v1/models/{model_id}`
@@ -70,19 +68,19 @@ curl "$API/v1/pipelines"
 
 Returns a list. Each pipeline has:
 
-- `id`: The pipeline's ID, also the path segment of its run routes.
+- `id`: The pipeline's ID.
 - `summary`: One line saying what it does.
-- `inputs`: `{<name>: {"required": <bool>}}`: the files a run names. `slide` is always there.
-- `outputs`: `{<name>: {"format": …, "media_type": …}}`. A pipeline writes one output, so this has one entry.
+- `inputs`: `{<name>: {"required": <bool>}}`: the files a run names.
+- `outputs`: `{<name>: {"format": …, "media_type": …}}`, one entry.
 - `parameters`: `{<name>: {"schema": <JSON Schema>, "default": <value>}}`: what a run may set.
 - `models`: IDs of the models it calls, in step order.
-- `providers`: The file's `providers` block, for example its EMPAIA app. Empty for none.
+- `providers`: The file's `providers` block, for example its EMPAIA app.
 
-An example entry is in the [Quick Start](../get-started/quick-start.md#step-1-see-what-is-deployed). The formats are described in [Data Formats](../reference/formats.md).
+An example entry is in the [Quick Start](../get-started/quick-start.md#step-1-see-what-is-deployed).
 
 ## The Run Request
 
-`/run` and `/schedule` take the same JSON body, apart from how each bounds the run's time.
+`/run` and `/schedule` take the same JSON body, apart from the time limit.
 
 ```json
 {
@@ -97,19 +95,17 @@ An example entry is in the [Quick Start](../get-started/quick-start.md#step-1-se
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `inputs` | yes | One entry per input the pipeline reads: `{"kind": "shared_path", "path": <relative path>}`. Every required input must be there, and no name the pipeline does not list. |
-| `input_access` | yes | How the runner reaches the files. For this API always `{"kind": "shared_storage", "state": {"root": <directory>}}`. |
-| `parameters` | no | Values for the pipeline's parameters that differ from the defaults. Each is checked against the parameter's schema. |
+| `inputs` | yes | One entry per input the pipeline reads: `{"kind": "shared_path", "path": <relative path>}`. Every required input, and no other name. |
+| `input_access` | yes | Always `{"kind": "shared_storage", "state": {"root": <directory>}}`. |
+| `parameters` | no | Parameters that differ from the defaults, checked against each schema. |
 | `output_path` | no | Where the output file goes, relative to the root. Left out, it is `<output name>.<format suffix>` at the root, for example `heatmap.npz`. |
-| `deadline_at` | `/run` only, required | When the run must have finished. ISO 8601 with a time zone, such as `2026-12-05T12:00:00Z`. It must lie in the future. |
+| `deadline_at` | `/run` only, required | When the run must have finished. ISO 8601 with a time zone, in the future. |
 | `requested_timeout_seconds` | `/schedule` only, optional | A positive integer. See [Scheduled Run](#scheduled-run). |
 
-A key that is not in this table is refused.
+Any other key is refused. Rules for the paths:
 
-Rules for the paths:
-
-- `root` must be an existing directory within a root the deployment allows (the chart value `sharedStorageRoots`).
-- `path` and `output_path` are relative to `root`. An absolute path, a backslash, or an empty, `.` or `..` segment is refused, and so is a path that leaves the root through a symlink.
+- `root` must be an existing directory within an allowed root (chart value `sharedStorageRoots`).
+- `path` and `output_path` are relative to `root`. An absolute path, a backslash, an empty, `.` or `..` segment, or a symlink out of the root is refused.
 - An input must be an existing regular file.
 - `output_path` must not be one of the inputs or an existing directory. Missing folders are created. An existing file is replaced.
 
@@ -128,25 +124,7 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/run" \
       }'
 ```
 
-The call returns when the run has finished. Nothing is stored and nothing is retried. If the client disconnects, the run is abandoned. A finished run answers `200` with a [result](#results):
-
-```json
-{
-  "outputs": {
-    "heatmap": {
-      "path": "/mnt/data/out/a-heatmap.npz",
-      "media_type": "application/vnd.rationai.score-grid+npz; version=1"
-    }
-  },
-  "models": {
-    "prostate-classifier-1": {
-      "digest": "d79f2f99e5c0085e06b0cfcccc0d63a27ef323764ad030e1461420048f6ce001",
-      "weights_revision": "<what the loader fetched>",
-      "execution_providers": ["TensorrtExecutionProvider", "CUDAExecutionProvider", "CPUExecutionProvider"]
-    }
-  }
-}
-```
+Returns when the run has finished. Nothing is stored or retried, and a disconnect abandons the run. Success is `200` with a [result](#results), as in the [Quick Start](../get-started/quick-start.md#step-3-poll-until-it-finishes).
 
 Other answers, all in the [error envelope](#errors):
 
@@ -154,8 +132,8 @@ Other answers, all in the [error envelope](#errors):
 | --- | --- | --- |
 | `404` | `unknown_pipeline` | No deployed pipeline has this ID. |
 | `422` | `invalid_request` | The body, a parameter, the inputs, the root, a path or the deadline is not acceptable. |
-| `429` | `pipeline_runner_backpressure` | The runner has no capacity, or a model has no replica ready yet. Retryable. A `Retry-After` header in seconds is set when the runner gave one. |
-| `503` | `pipeline_runner_unavailable` | The connection to the runner failed after the run was sent, so the run may have happened. Or the runner's replica was not configured yet. Retryable. |
+| `429` | `pipeline_runner_backpressure` | The runner has no capacity, or a model has no replica ready yet. Retryable, with a `Retry-After` header when the runner gave one. |
+| `503` | `pipeline_runner_unavailable` | The connection to the runner failed, so the run may have happened, or the runner was not configured yet. Retryable. |
 | `503`, `504`, `502`, `500` | a [run failure code](troubleshooting.md#a-run-or-execution-failed) | The run started and failed. `503` when `retryable` is true, otherwise the status that list gives. |
 
 ## Scheduled Run
@@ -175,15 +153,15 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
       }'
 ```
 
-The control plane checks the request, stores an execution in PostgreSQL and answers at once. The scheduler then runs it, retries it after a retryable failure and survives restarts of every component.
+The control plane checks the request, stores an execution and answers at once. The scheduler runs it and retries it after a retryable failure.
 
-**The `Idempotency-Key` header is required** and must be a UUID. It names the submission:
+**The `Idempotency-Key` header is required** and must be a UUID:
 
 - the first request with a key creates an execution and answers `202`;
-- the same request with the same key answers `200` with the same execution, so a client that lost the first answer can send it again;
+- the same request with the same key answers `200` with the same execution;
 - the same key with a different pipeline, body or timeout answers `409` `schedule_conflict`.
 
-**The deadline** is the time of admission plus `requested_timeout_seconds`. Left out, the timeout is the deployment's `DEFAULT_DEADLINE_SECONDS`, six hours unless changed. A larger request is cut down to `MAXIMUM_DEADLINE_SECONDS`, 24 hours unless changed. An execution that has not finished by its deadline fails with `execution_deadline_exceeded`.
+**The deadline** is the time of admission plus `requested_timeout_seconds`. Left out, the timeout is `DEFAULT_DEADLINE_SECONDS` (six hours). A larger request is cut down to `MAXIMUM_DEADLINE_SECONDS` (24 hours). An execution not finished by its deadline fails with `execution_deadline_exceeded`.
 
 Both `202` and `200` return:
 
@@ -208,28 +186,25 @@ Both `202` and `200` return:
 
 | Status | Code | When |
 | --- | --- | --- |
-| `404` | `unknown_pipeline` | No deployed pipeline has this ID. Checked first, also for a repeated key. |
-| `409` | `schedule_conflict` | The key was used for a different request. |
+| `404` | `unknown_pipeline` | No deployed pipeline has this ID. |
 | `422` | `invalid_request` | The header is missing or not a UUID, or the body, a parameter, the inputs, the root or a path is not acceptable. |
 | `503` | `scheduling_unavailable` | The database does not answer. Retryable, and safe to repeat with the same key. |
 
-The pipeline is resolved with the request's parameters when it is admitted, and the execution keeps that resolved document. A later change of the catalog does not change what the execution computes.
+The execution keeps the pipeline as resolved at admission. A later catalog change does not change what it computes.
 
 ## Executions
 
 ### The Execution
 
-- `id`: The execution's ID.
-- `pipeline_id`: The pipeline it runs.
-- `models`: The models that pipeline calls.
+- `id`, `pipeline_id`, `models`: The execution, its pipeline and the models that pipeline calls.
 - `pipeline_digest`: SHA-256 of the resolved document stored at admission.
 - `status`: `queued`, `running`, `succeeded`, `failed` or `cancelled`. The last three are final.
 - `parameters`: Every parameter the run uses, defaults included, fixed at admission.
 - `result`: The [result](#results), only when `succeeded`. Otherwise `null`.
 - `error`: `{"code": …, "message": …}`, only when `failed`. Otherwise `null`.
-- `provider_pending`: `true` while a failure or cancellation still has to be cleaned up or reported. For this API that is the removal of the run's working files.
+- `provider_pending`: `true` while a failure or cancellation still has to be cleaned up or reported.
 
-An execution can move from `running` back to `queued`. That happens before a retry and while it waits for a model replica to start.
+An execution can move from `running` back to `queued`, before a retry and while it waits for a model replica.
 
 ### `GET /v1/executions/{execution_id}`
 
@@ -247,7 +222,7 @@ curl -X POST "$API/v1/executions/lookup" \
   -d '{"ids": ["d91a79b3-4c14-49e7-8131-d31304e96543", "cdac6791-0baa-4db3-999b-240b049a873a"]}'
 ```
 
-Returns a list of executions in the order asked. IDs that do not exist are left out, without an error. `ids` holds at most 1000 entries. More is `422`.
+Returns the executions in the order asked, leaving out unknown IDs. More than 1000 `ids` is `422`.
 
 ### `POST /v1/executions/{execution_id}/cancel`
 
@@ -255,20 +230,20 @@ Returns a list of executions in the order asked. IDs that do not exist are left 
 curl -X POST "$API/v1/executions/d91a79b3-4c14-49e7-8131-d31304e96543/cancel"
 ```
 
-Cancels an execution that has not finished and returns it with the status `cancelled`. A running attempt is stopped, and nothing it wrote reaches `output_path`. Cancelling an execution that already ended changes nothing and returns it as it is. An unknown ID is `404` `unknown_execution`.
+Cancels an unfinished execution and returns it as `cancelled`. Nothing a stopped attempt wrote reaches `output_path`. An execution that already ended is returned unchanged. An unknown ID is `404` `unknown_execution`.
 
 All three routes answer `503` `scheduling_unavailable` when the database does not answer.
 
 ## Results
 
-A result is what `/run` returns and what a succeeded execution holds in `result`.
+What `/run` returns and what a succeeded execution holds in `result`.
 
-- `outputs`: `{<output name>: {"path": …, "media_type": …}}`, one entry. `path` is the absolute path of the file on the server's mount. `media_type` is the data format's versioned media type.
-- `models`: `{<model id>: {"digest": …, "weights_revision": …, "execution_providers": […]}}`: what each model reported when the run started. Empty for a pipeline that calls no model.
+- `outputs`: `{<output name>: {"path": …, "media_type": …}}`, one entry. `path` is the file's absolute path on the server's mount. `media_type` is the data format's versioned media type.
+- `models`: `{<model id>: {"digest": …, "weights_revision": …, "execution_providers": […]}}`: what each model reported when the run started.
 
-`weights_revision` names the weights the replica loaded, for example a Hugging Face repository and commit. `execution_providers` lists what the runtime runs on, such as ONNX Runtime's providers in priority order, so a model that fell back from the GPU to the CPU shows here.
+`weights_revision` names the weights the replica loaded. `execution_providers` lists what the runtime runs on in priority order, so a fallback from the GPU to the CPU shows.
 
-The result carries the path and not the bytes. Read the file from the shared storage. [Data Formats](../reference/formats.md) describes each format.
+The result carries the path, not the bytes. Read the file from the shared storage. [Data Formats](../reference/formats.md) describes each format.
 
 ## Errors
 
@@ -284,21 +259,19 @@ Every error of the `/v1` routes has one shape:
 }
 ```
 
-`code` is stable and meant for programs. `message` is written for people and safe to show. `retryable` says whether the same request may succeed later.
+`code` is stable and meant for programs. `message` is for people and safe to show. `retryable` says whether the same request may succeed later.
 
-The codes of the routes themselves are listed with each route above. `unauthenticated` (`401`) and `forbidden` (`403`) occur only when a deployment has added [authentication](#base-url-and-authentication).
+A run that started and failed carries a run failure code: `/run` answers it with a status, a failed execution holds it in `error.code`. The scheduler adds codes of its own. Both lists, with what to do, are in [Troubleshooting](troubleshooting.md#a-run-or-execution-failed).
 
-A run that started and failed carries a run failure code: a synchronous run answers it with a status, a failed execution holds it in `error.code`. The scheduler adds codes of its own to failed executions. Both lists, with the status each has on `/run` and what to do about it, are in [Troubleshooting](troubleshooting.md#a-run-or-execution-failed).
-
-A retryable run failure is retried until the deployment's `PROCESSING_ATTEMPTS` are used up. The execution then fails with the last attempt's code. [Request Lifecycle](../architecture/request-lifecycle.md) explains attempts and retries.
+A retryable failure is retried until `PROCESSING_ATTEMPTS` are used up. The execution then fails with the last attempt's code, see [Request Lifecycle](../architecture/request-lifecycle.md).
 
 ## Health Routes
 
-`GET /healthz`, `/readyz`, `/healthz/deployments` and `/healthz/catalog` are never guarded. They answer plain JSON, not the error envelope, except `/readyz`. What each answers when healthy and when not is in [Troubleshooting](troubleshooting.md#quick-triage-checklist).
+`GET /healthz`, `/readyz`, `/healthz/deployments` and `/healthz/catalog` are never guarded. What each answers is in [Troubleshooting](troubleshooting.md#quick-triage-checklist).
 
 ## EMPAIA Routes
 
-The control plane also serves `POST /v1/empaia/pipelines/{pipeline_id}` and `GET` and `DELETE` on `/v1/empaia/executions/{execution_id}`. EMPAIA's Job Execution Service calls them, not people, and every job is refused unless the deployment enables EMPAIA. See [EMPAIA Integration](../architecture/empaia.md).
+The control plane also serves `POST /v1/empaia/pipelines/{pipeline_id}` and `GET` and `DELETE` on `/v1/empaia/executions/{execution_id}`. EMPAIA's Job Execution Service calls them. See [EMPAIA Integration](../architecture/empaia.md).
 
 ## Related Guides
 

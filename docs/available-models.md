@@ -1,8 +1,8 @@
 # Available Models and Pipelines
 
-What the catalog holds today, and how to send a single tile straight to a model. The generated reference has every detail: [Models](reference/models.md) and [Pipelines](reference/pipelines.md).
+What the catalog holds, and how to send one tile straight to a model. Every detail is in the generated reference: [Models](reference/models.md) and [Pipelines](reference/pipelines.md).
 
-The catalog is the set of files in `catalog/`. Which of them a deployment runs is that environment's choice, through the chart values `models` and `pipelines`. To see what an instance runs, ask it:
+A deployment picks what it runs with the chart values `models` and `pipelines`. Ask an instance:
 
 ```bash
 curl "$API/v1/models"
@@ -11,7 +11,7 @@ curl "$API/v1/pipelines"
 
 ## Overview of Endpoints
 
-Every deployed model has its own route on Ray Serve for [raw inference](#raw-inference) on one tile. Whole slides go through a [pipeline](#pipelines) on the control plane.
+Each model has a route on Ray Serve for [raw inference](#raw-inference) on one tile. Whole slides go through a [pipeline](#pipelines).
 
 | Model | Route Prefix | Model Type |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ Every deployed model has its own route on Ray Serve for [raw inference](#raw-inf
 
 ## Model Specifications
 
-Every model takes `uint8` tiles with the channels first, `(3, height, width)`, and returns `float32`. Normalisation and resizing are part of the model file, so a caller sends plain pixels.
+Every model takes `uint8` tiles, channels first, `(3, height, width)`, and returns `float32`. Normalisation and resizing are part of the model file, so a caller sends plain pixels.
 
 ### 1. Prostate Classifier (`/prostate-classifier-1`)
 
@@ -53,38 +53,34 @@ Every model takes `uint8` tiles with the channels first, `(3, height, width)`, a
 | Pipeline | Calls | Writes |
 | --- | --- | --- |
 | [`prostate-heatmap`](reference/pipelines.md#prostate-heatmap) | `prostate-classifier-1` | `heatmap`, a [`score_grid`](reference/formats.md#score_grid) (`.npz`) |
-| [`prostate-heatmap-mask`](reference/pipelines.md#prostate-heatmap-mask) | `prostate-classifier-1` | `heatmap`, a `score_grid`. Takes the tissue mask as a second input file instead of detecting tissue. |
+| [`prostate-heatmap-mask`](reference/pipelines.md#prostate-heatmap-mask) | `prostate-classifier-1` | `heatmap`, a `score_grid`. Takes the tissue mask as an input file. |
 | [`episeg-heatmap`](reference/pipelines.md#episeg-heatmap) | `episeg-1` | `heatmap`, a `score_grid` with one score per pixel |
 | [`virchow2-embeddings`](reference/pipelines.md#virchow2-embeddings) | `virchow2` | `embeddings`, an [`embedding_table`](reference/formats.md#embedding_table) (`.h5`) |
 | [`prov-gigapath-embeddings`](reference/pipelines.md#prov-gigapath-embeddings) | `prov-gigapath` | `embeddings`, an `embedding_table` |
 
-Each pipeline reads a `slide`, analyses the tiles that lie on tissue, and writes one file. All take an optional `region_of_interest` and the parameters `stride_fraction` and `min_valid_fraction`. `prostate-heatmap` is also offered as an [EMPAIA app](architecture/empaia.md).
-
-Run them through the control plane, as the [Quick Start](get-started/quick-start.md) shows.
+Each pipeline reads a `slide`, analyses the tiles on tissue, and writes one file. All take an optional `region_of_interest` and the parameters `stride_fraction` and `min_valid_fraction`. `prostate-heatmap` is also offered as an [EMPAIA app](architecture/empaia.md). Run them as the [Quick Start](get-started/quick-start.md) shows.
 
 ---
 
 ## Raw Inference
 
-Each deployed model has its own route on Ray Serve, `POST /<model-id>/`. It takes one tile and returns the model's output for it. The request does not pass through the control plane. It goes to Ray Serve, which KubeRay exposes inside the cluster as the Service `<release>-serve-svc` on port 8000:
+`POST /<model-id>/` takes one tile and returns the model's output. The request goes straight to Ray Serve, the Service `<release>-serve-svc` on port 8000 inside the cluster:
 
 ```bash
 export SERVE=http://<release>-serve-svc.<namespace>.svc.cluster.local:8000
 ```
 
-The contract is the same for every model.
-
 - **Input**:
-    - Body: one LZ4 frame holding the tile's bytes in the model's declared input type and shape, in C order. For an image that is `uint8`, channels first.
-    - Header `x-input-shape`: that shape as comma-separated integers, for example `3,512,512`. It must equal the model's declared input shape, which `GET /v1/models/<model-id>` shows under `declaration.input.shape`.
+    - Body: one LZ4 frame holding the tile's bytes in the model's declared input type and shape, in C order.
+    - Header `x-input-shape`: that shape, for example `3,512,512`. It must equal `declaration.input.shape` from `GET /v1/models/<model-id>`.
 
 - **Output**:
-    - Body: `application/octet-stream`, one LZ4 frame holding the output's `float32` bytes in C order.
+    - Body: one LZ4 frame holding the output's `float32` bytes in C order.
     - Header `x-output-shape`: the output's shape, for example `1,1,1`.
 
-One request carries one tile. The replica groups concurrent requests into batches itself, see [Queues and Backpressure](architecture/queues-and-backpressure.md#5-batching-in-the-model-host-batching).
+One request carries one tile. The replica batches concurrent requests itself, see [Queues and Backpressure](architecture/queues-and-backpressure.md#5-batching-in-the-model-host-batching).
 
-The example sends a black 512 × 512 tile to `prostate-classifier-1` with the `lz4` command-line tool, which reads and writes LZ4 frames. The tile is 3 × 512 × 512 = 786432 bytes.
+The example sends a black 512 × 512 tile (3 × 512 × 512 = 786432 bytes) to `prostate-classifier-1` with the `lz4` command-line tool.
 
 ```bash
 head -c 786432 /dev/zero > tile.raw
@@ -104,11 +100,9 @@ od -A n -t f4 score.raw                    # the score as a float
     - `400`: `x-input-shape` is missing or is not comma-separated integers.
     - `422`: `x-input-shape` differs from the declared shape, or the body is not one whole LZ4 frame of exactly that many bytes.
 
-Both use the control plane's error envelope with the code `invalid_request`, see [HTTP API](guides/http-api.md#errors). When the model's queue (`serving.max_queued_requests`) is full, Ray Serve itself refuses the request with `503`, without that envelope.
+Both use the error envelope with the code `invalid_request`, see [HTTP API](guides/http-api.md#errors). When the model's queue (`serving.max_queued_requests`) is full, Ray Serve refuses the request with `503`, without that envelope.
 
-A model that has scaled to zero starts a replica on the first request. That replica has to fetch the weights and may build a TensorRT engine, which can take minutes, so give the first call a long timeout.
-
-The route trusts whatever reaches it on the cluster network. It has no authentication.
+A model scaled to zero starts a replica on the first request, which can take minutes: give the first call a long timeout. The route has no authentication.
 
 ### What a Model Is Running
 
@@ -125,12 +119,10 @@ curl "$SERVE/prostate-classifier-1/describe"
 }
 ```
 
-`digest` equals the one `GET /v1/models/<model-id>` reports when the replica runs the catalog's version of the model. `execution_providers` shows what the runtime runs on, so a fallback from the GPU to the CPU is visible. Like the raw route, this call starts a replica if none is running.
+`digest` equals the one `GET /v1/models/<model-id>` reports when the replica runs the catalog's version. This call also starts a replica if none is running.
 
 ---
 
 ## When to Use a Pipeline Instead
 
-Use raw inference when you already have tiles and want the model's numbers for each: a notebook, a test of new weights, a client that does its own tiling.
-
-Use a pipeline when you have a slide. It finds the tissue, reads the tiles at the resolution the model needs, calls the model, puts the results back together and writes one file. It also checks that the model running is the one the catalog describes, and a scheduled run retries after a failure. Start with the [Quick Start](get-started/quick-start.md). If no pipeline does what you need, [add one](guides/adding-pipelines.md).
+Use raw inference when you already have tiles: a notebook, a test of new weights, a client that does its own tiling. Use a pipeline when you have a slide: it finds the tissue, reads the tiles, calls the model and writes one file. If no pipeline does what you need, [add one](guides/adding-pipelines.md).
