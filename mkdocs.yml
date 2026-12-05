@@ -1,5 +1,5 @@
 site_name: Model Service Documentation
-site_description: Model deployment infrastructure for RationAI using Ray Serve on Kubernetes
+site_description: Runs pathology models and whole-slide pipelines from catalog files, on Ray Serve and Kubernetes
 repo_url: https://github.com/RationAI/model-service
 edit_uri: edit/main/docs/
 
@@ -17,29 +17,45 @@ theme:
     - search.highlight
     - content.code.copy
 
+# Dated deployment and validation records: kept in the repository, not on the site.
+exclude_docs: |
+  operations/
+
 nav:
   - Home: index.md
   - Get Started:
       - Quick Start: get-started/quick-start.md
-      - Installation: https://docs.ray.io/en/latest/cluster/kubernetes/getting-started/kuberay-operator-installation.html
-      - First Deployment: https://docs.ray.io/en/latest/serve/production-guide/kubernetes.html
+      - Available Models and Pipelines: available-models.md
+      - HTTP API: guides/http-api.md
   - Guides:
+      - Development Setup: guides/development.md
+      - Adding a Model: guides/adding-models.md
+      - Adding a Pipeline: guides/adding-pipelines.md
+      - Writing a Component: guides/writing-components.md
       - Deployment Guide: guides/deployment-guide.md
-      - Adding New Models: guides/adding-models.md
       - Configuration Reference: guides/configuration-reference.md
-      - Optimization Guide: guides/optimization-guide.md
       - Troubleshooting: guides/troubleshooting.md
   - Architecture:
       - Overview: architecture/overview.md
       - Request Lifecycle: architecture/request-lifecycle.md
-      - Batching: architecture/batching.md
       - Queues and Backpressure: architecture/queues-and-backpressure.md
-  - Available Models: available-models.md
+      - EMPAIA Integration: architecture/empaia.md
+      - "ADR 0001: Scheduler outside Ray Serve": adr/0001-run-scheduler-outside-ray-serve.md
+  - Reference:
+      - Components: reference/components.md
+      - Models: reference/models.md
+      - Pipelines: reference/pipelines.md
+      - Data Formats: reference/formats.md
+  - Glossary: glossary.md
 
 markdown_extensions:
   - admonition
   - pymdownx.details
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite

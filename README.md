@@ -1,98 +1,103 @@
 # Model Service
 
-Model deployment infrastructure for RationAI using Ray Serve on Kubernetes.
+Model Service runs pathology models and whole-slide pipelines on Ray Serve
+and Kubernetes. A model is one YAML file that names its weights, runtime and
+input and output. A pipeline is one YAML file that turns a slide into one
+output file, such as a heatmap or a table of embeddings. A control plane
+serves the HTTP API and runs pipelines as durable jobs.
 
-This repository contains:
+## In short
 
-- `builders/`: WSI output aggregation services (e.g., `heatmap_builder.py`).
-- `docker/`: Dockerfiles for building CPU and GPU environments.
-- `docs/`: MkDocs documentation and architecture guides.
-- `helm/rayservice/`: A Helm chart that renders and deploys a KubeRay `RayService`.
-- `models/`: Python entrypoints for model implementations (e.g., `binary_classifier.py`, `virchow2.py`).
+- **A new model is one file** in `catalog/models/`. No Python, no Dockerfile.
+- **A new pipeline is one file** in `catalog/pipelines/`: an ordered list of
+  steps built from existing components and models.
+- **Code is needed only for a missing component**: a loader, runtime,
+  transform, split, gather or data format, written as one class in
+  `src/components/`.
+- **Every file is checked before it runs.** `uv run pytest tests/catalog`
+  loads the whole catalog and reports each mistake with the file, the YAML
+  path, what would fit and how to fix it.
+- **A pipeline can be offered as an EMPAIA app** by adding a
+  `providers.empaia` section to its file.
 
 ## Documentation
 
-- MkDocs content: `docs/`
-- Key pages:
-  - `docs/available-models.md`
-  - `docs/get-started/quick-start.md`
-  - `docs/guides/deployment-guide.md`
-  - `docs/guides/adding-models.md`
-  - `docs/guides/configuration-reference.md`
-  - `docs/guides/troubleshooting.md`
-  - `docs/architecture/overview.md`
-  - `docs/architecture/request-lifecycle.md`
-  - `docs/architecture/queues-and-backpressure.md`
-  - `docs/architecture/batching.md`
+The documentation is in `docs/` and builds with MkDocs. Start at
+[docs/index.md](docs/index.md).
 
-## Quick Start (Kubernetes)
+| I want to | Read |
+| --- | --- |
+| Run a model or pipeline that is already deployed | [Quick Start](docs/get-started/quick-start.md) |
+| Set up a checkout | [Development Setup](docs/guides/development.md) |
+| Add a model | [Adding a Model](docs/guides/adding-models.md) |
+| Add a pipeline | [Adding a Pipeline](docs/guides/adding-pipelines.md) |
+| Write a component or a data format | [Writing a Component](docs/guides/writing-components.md) |
+| Deploy and operate the service | [Deployment Guide](docs/guides/deployment-guide.md) |
+| Understand how it is built | [Architecture Overview](docs/architecture/overview.md) |
+| Look up a component, model, pipeline or format | [docs/reference/](docs/reference/components.md) (generated) |
 
-Full walkthrough: `docs/get-started/quick-start.md`.
+## Use it
 
-### Prerequisites
-
-- Kubernetes cluster with KubeRay operator installed
-- `kubectl` configured for the cluster
-- `helm` installed locally
-
-### Deploy
+The control plane lists what is deployed, runs pipelines and reports on
+them. `$API` is its base URL.
 
 ```bash
-helm upgrade --install <release-name> helm/rayservice -n <namespace>
-kubectl get rayservice <release-name> -n <namespace>
+# What can I run?
+curl "$API/v1/pipelines"
+
+# Schedule a pipeline on a slide that lies on shared storage.
+curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{
+        "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},
+        "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/shared"}},
+        "output_path": "out/a-heatmap.npz"
+      }'
+
+# Poll the execution the reply names until it is succeeded, failed or cancelled.
+curl "$API/v1/executions/<execution-id>"
 ```
 
-Use a dedicated test release name (for example `rayservice-model-my-model`) so local testing actions do not affect a shared main deployment.
+`root` must lie within a storage root the deployment allows. The
+[Quick Start](docs/get-started/quick-start.md) walks through this, and the
+[HTTP API](docs/guides/http-api.md) page lists every route.
 
-### Access locally
+## Layout
+
+```text
+catalog/
+  models/            one YAML file per model; the file name is its ID
+  pipelines/         one YAML file per pipeline
+src/
+  components/        the classes catalog files name with `use:`, and the data formats
+  model_service/     the service: catalog loader, control plane, model host, pipeline runner
+deploy/
+  helm/              the Helm chart, with one folder per environment
+  images/            Dockerfiles
+tools/generate.py    writes the JSON Schemas and docs/reference/
+tests/               the test suite; tests/catalog checks the catalog files
+docs/                this documentation
+```
+
+## Develop
+
+Python 3.12 or newer and [uv](https://docs.astral.sh/uv/) are required. Some
+dependencies come from a private Git repository over SSH, so the install
+needs access to it.
 
 ```bash
-kubectl port-forward -n <namespace> svc/<release-name>-serve-svc 8000:8000
+export UV_CACHE_DIR=.cache/uv
+uv sync --all-extras --no-extra gpu --group docs   # install
+
+uv run pytest tests/catalog                        # check the catalog files
+uv run pytest                                      # the whole suite
+PYTHONPATH=src uv run tools/generate.py            # regenerate schemas and reference docs
+uv run ruff check                                  # lint
+uv run mkdocs serve                                # preview the documentation
 ```
 
-### Test the reference model (`BinaryClassifier`)
-
-The reference deployment in `helm/rayservice/applications/prostate-classifier-1.yaml` exposes an app at the route prefix:
-
-- `/prostate-classifier-1`
-
-`models/binary_classifier.py` expects a **request body that is LZ4-compressed raw bytes** of a single RGB tile:
-
-- dtype: `uint8`
-- shape: `(tile_size, tile_size, 3)`
-- byte order: row-major (NumPy default)
-
-Example (Python):
-
-```bash
-pip install numpy lz4 requests
-```
-
-```python
-import lz4.frame
-import numpy as np
-import requests
-
-tile_size = 512  # must match RayService user_config.tile_size
-tile = np.zeros((tile_size, tile_size, 3), dtype=np.uint8)
-
-payload = lz4.frame.compress(tile.tobytes())
-
-resp = requests.post(
-  "http://localhost:8000/prostate-classifier-1/",
-  data=payload,
-  headers={"Content-Type": "application/octet-stream"},
-  timeout=60,
-)
-resp.raise_for_status()
-print(resp.json() if resp.headers.get("content-type", "").startswith("application/json") else resp.text)
-```
-
-### Clean up
-
-```bash
-helm uninstall <release-name> -n <namespace>
-```
+Details are in [Development Setup](docs/guides/development.md).
 
 ## Support
 
