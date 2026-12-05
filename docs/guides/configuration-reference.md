@@ -1,10 +1,8 @@
 # Configuration Reference
 
-Every setting an operator can change, with its default and the file that
-reads it. For how to install with them, see the
-[Deployment Guide](deployment-guide.md).
+Every setting an operator can change, with its default and the file that reads it. For how to install with them, see the [Deployment Guide](deployment-guide.md).
 
-## Where settings live
+## Where Settings Live
 
 | Layer | File | Holds |
 | --- | --- | --- |
@@ -15,14 +13,13 @@ reads it. For how to install with them, see the
 | Environment variables | set by the chart on the control plane | The control plane's settings (`SchedulerSettings`, `EmpaiaSettings`). |
 | Serve `user_config` | rendered by the chart into the RayService | The pipeline runner's limits and each model's document. |
 
-An operator edits the first four. The chart renders the last two from them.
+An operator edits the first four. The chart renders the last two from them. Worker files are plain KubeRay configuration that no model-service code reads. What each must contain is in the [Deployment Guide](deployment-guide.md#worker-groups).
 
-## Chart values
+## Chart Values
 
-Defaults are those of `deploy/helm/values.yaml`. "Required" means the render
-fails without a value.
+Defaults are those of `deploy/helm/values.yaml`. "Required" means the render fails without a value.
 
-### What to deploy
+### What to Deploy
 
 | Value | Default | Meaning |
 | --- | --- | --- |
@@ -39,7 +36,7 @@ fails without a value.
 | `rayImage.pullPolicy` | `IfNotPresent` | |
 | `rayGpuImage.repository`, `rayGpuImage.tag` | `""` | The image of GPU workers (`Dockerfile.ray-gpu`). Used, and required, by the worker files that name it. |
 | `rayGpuImage.pullPolicy` | `IfNotPresent` | |
-| `controlPlane.image.repository` | the project's registry | The control-plane image (`Dockerfile.control-plane`). Set it to your registry. |
+| `controlPlane.image.repository` | a preset image path | The control-plane image (`Dockerfile.control-plane`). Set it to `<registry>/model-service-control-plane`, where your cluster pulls from. |
 | `controlPlane.image.tag` | `""`, required | |
 | `controlPlane.image.pullPolicy` | `IfNotPresent` | |
 | `postgres.image` | `docker.io/library/postgres:16-alpine` | The scheduler's database. |
@@ -52,15 +49,11 @@ fails without a value.
 | `modelSettings.setupTimeoutSeconds` | `1800` | Limit on setting up each model application's `runtime_env`. Empty leaves Ray's own default of 600. |
 | `modelSettings.env` | `{HF_HOME: /mnt/huggingface_cache}` | Environment variables every model replica gets (`runtime_env.env_vars`). An environment adds its own, typically `MLFLOW_TRACKING_URI`; Helm merges the mapping, so `HF_HOME` stays. |
 
-Per-model settings (`batching`, `resources`, `serving`) are in the model's
-catalog file or its patch, not in the values. See
-[From a model file to a Serve application](#from-a-model-file-to-a-serve-application).
+Per-model settings (`batching`, `resources`, `serving`) are in the model's catalog file or its patch, not in the values. See [From a Model File to a Serve Application](#from-a-model-file-to-a-serve-application).
 
-### Pipeline runner
+### Pipeline Runner
 
-`pipelineRunner.deployment` is passed to Ray Serve as the options of the
-`PipelineRunner` deployment. The chart adds the CPU marker resource to its
-`ray_actor_options.resources`.
+`pipelineRunner.deployment` is passed to Ray Serve as the options of the `PipelineRunner` deployment. The chart adds the CPU marker resource to its `ray_actor_options.resources`.
 
 | Value | Default | Meaning |
 | --- | --- | --- |
@@ -75,13 +68,9 @@ catalog file or its patch, not in the values. See
 | `pipelineRunner.deployment.ray_actor_options.memory` | `12884901888` (12 GiB) | Memory one replica reserves, in bytes. |
 | `pipelineRunner.userConfig` | `{num_threads: 8, max_concurrent_tasks: 16}` | The replica's [`user_config`](#pipeline-runner-user_config). |
 
-Any other Ray Serve deployment option can be added under
-`pipelineRunner.deployment`, for example
-`autoscaling_config.downscale_delay_s`. An environment that sets
-`pipelineRunner.deployment` keeps the defaults it does not name: Helm merges
-mappings key by key.
+Any other Ray Serve deployment option can be added under `pipelineRunner.deployment`, for example `autoscaling_config.downscale_delay_s`. An environment that sets `pipelineRunner.deployment` keeps the defaults it does not name: Helm merges mappings key by key.
 
-### Placement and storage
+### Placement and Storage
 
 | Value | Default | Meaning |
 | --- | --- | --- |
@@ -98,7 +87,7 @@ mappings key by key.
 | `postgres.size` | `2Gi` | Size of the database claim. |
 | `postgres.resources` | requests `100m` / `256Mi`, limits `1` / `1Gi` | The database pod's resources. |
 
-### Control plane
+### Control Plane
 
 | Value | Default | Meaning |
 | --- | --- | --- |
@@ -107,7 +96,25 @@ mappings key by key.
 | `controlPlane.sharedStorage.mountPath` | `/mnt/data` | Where the control plane mounts it. Must equal the workers' mount path, and lie within `sharedStorageRoots` for requests to name it. |
 | `controlPlane.rayServeOrigin` | `""` | Base URL of Ray Serve. Empty derives `http://<release>-serve-svc.<namespace>.svc.cluster.local:8000`. |
 | `controlPlane.resources` | requests `100m` / `128Mi`, limits `1` / `512Mi` | |
-| `controlPlane.leaseSeconds` … `controlPlane.maxConcurrentExecutions` | see the next table | Scheduler settings, each one environment variable. |
+
+### Scheduler
+
+Each value becomes the control plane's environment variable of the same name in upper snake case: `controlPlane.leaseSeconds` sets `LEASE_SECONDS`. `SchedulerSettings` (`src/model_service/control_plane/scheduler/settings.py`) reads them. All durations are seconds and may be fractional. A control plane with an invalid setting does not start.
+
+| Value | Default | Meaning |
+| --- | --- | --- |
+| `controlPlane.leaseSeconds` | `300` | How long a claim on an execution's work holds without renewal. A control plane renews every third of it. After a lost pod, the work is taken over when the lease expires. |
+| `controlPlane.workerPollSeconds` | `0.5` | How often the scheduler looks for due work and recovers expired leases. |
+| `controlPlane.processingAttempts` | `3` | Attempts at running a pipeline before the execution fails. A requeue for capacity spends none. |
+| `controlPlane.providerFinishAttempts` | `8` | Attempts at delivering a finished run's result. The 8 spans several minutes of backoff, so a short outage of the receiving service does not lose a result. |
+| `controlPlane.initialBackoffSeconds` | `5` | Wait before the first retry. |
+| `controlPlane.maximumBackoffSeconds` | `300` | Upper bound of the wait. Must not be below the initial backoff. Keep it at most half of every Serve deployment's `downscale_delay_s` (Ray's default is 600 s), so a replica that came up for a requeued job is still there when the job returns. |
+| `controlPlane.defaultDeadlineSeconds` | `21600` (6 h) | Deadline of a scheduled execution that asks for none. |
+| `controlPlane.maximumDeadlineSeconds` | `86400` (24 h) | Longest deadline a caller may ask for. Must not be below the default. |
+| `controlPlane.perModelLimit` | `2` | Scheduled runs that may use one model at once, for a model whose file sets no `serving.max_concurrent_runs`. Also the limit of a pipeline that calls no model. |
+| `controlPlane.maxConcurrentExecutions` | `4` | Attempts one control-plane pod runs at once, counting pipeline runs and result deliveries. |
+
+Size `maxConcurrentExecutions`, summed over the control-plane pods, against what the runner accepts (`max_ongoing_requests + max_queued_requests` per replica, times `max_replicas`). Work claimed beyond that is refused by the runner and requeued. [Queues and Backpressure](../architecture/queues-and-backpressure.md) has the whole picture.
 
 ### Secrets
 
@@ -120,66 +127,36 @@ Set these only in the environment's untracked `secrets.yaml`.
 | `secrets.huggingface.token` | yes | Goes to the Secret `<release>-huggingface`, key `token`. |
 | `secrets.mlflow.username`, `secrets.mlflow.token` | no | With a username the chart creates `<release>-mlflow` (keys `username`, `token`), and the token is then required. |
 
-Once `<release>-db` exists, its values win. Passing a different password or
-key fails the upgrade with a message that tells you to remove it. The Secret
-has three keys: `postgres-password`, `database-url` and
-`provider-context-key`.
+Once `<release>-db` exists, its values win. Passing a different password or key fails the upgrade with a message that tells you to remove it. The Secret has three keys: `postgres-password`, `database-url` and `provider-context-key`.
 
-The chart only creates the Secrets. Worker files decide which worker gets
-which credential as an environment variable: `HF_TOKEN`,
-`MLFLOW_TRACKING_USERNAME`, `MLFLOW_TRACKING_PASSWORD`.
+The chart only creates the Secrets. Worker files decide which worker gets which credential as an environment variable: `HF_TOKEN`, `MLFLOW_TRACKING_USERNAME`, `MLFLOW_TRACKING_PASSWORD`.
 
-### EMPAIA
+## Environment Variables Without a Chart Value
 
-See [EMPAIA settings](#empaia-settings).
+Most of the control plane's variables follow from the chart values above. These do not, or differ from them.
 
-## Control-plane environment variables
+Set by the chart from something other than a value of the same name:
 
-Read by `SchedulerSettings`
-(`src/model_service/control_plane/scheduler/settings.py`). Names are
-case-sensitive. The chart sets each from the value shown; where the chart's
-default differs from the code's, both are given.
+- `DATABASE_URL`, `PROVIDER_CONTEXT_KEY`: from the Secret `<release>-db`. Both are required.
+- `RAY_SERVE_ORIGIN`: `controlPlane.rayServeOrigin`, or the derived Service address. Required.
+- `MODEL_CATALOG_DIR`: fixed to `/etc/model-service`, where the catalog ConfigMap is mounted.
+- `SHARED_STORAGE_ROOTS`: `sharedStorageRoots`, as a JSON list.
 
-| Variable | Chart value | Code default | Chart default | Meaning |
-| --- | --- | --- | --- | --- |
-| `DATABASE_URL` | from Secret `<release>-db` | required | | PostgreSQL URL of the scheduler's database. |
-| `PROVIDER_CONTEXT_KEY` | from Secret `<release>-db` | required | | Key for provider credentials stored with an execution. |
-| `RAY_SERVE_ORIGIN` | `controlPlane.rayServeOrigin` | required | derived, see above | Where runs and route checks are sent. |
-| `MODEL_CATALOG_DIR` | fixed | `/etc/model-service` | `/etc/model-service` | Where the catalog ConfigMap is mounted. |
-| `SHARED_STORAGE_ROOTS` | `sharedStorageRoots` | empty | `[]` | Allowed shared-storage roots, as a JSON list. |
-| `LEASE_SECONDS` | `controlPlane.leaseSeconds` | 300 | 300 | How long a claim on an execution's work holds without renewal. A control plane renews every third of it. After a lost pod, the work is taken over when the lease expires. |
-| `WORKER_POLL_SECONDS` | `controlPlane.workerPollSeconds` | 0.5 | 0.5 | How often the scheduler looks for due work and recovers expired leases. |
-| `PROCESSING_ATTEMPTS` | `controlPlane.processingAttempts` | 3 | 3 | Attempts at running a pipeline before the execution fails. A requeue for capacity spends none. |
-| `PROVIDER_FINISH_ATTEMPTS` | `controlPlane.providerFinishAttempts` | 3 | **8** | Attempts at delivering a finished run's result. The chart's 8 spans several minutes of backoff, so a short outage of the receiving service does not lose a result. |
-| `INITIAL_BACKOFF_SECONDS` | `controlPlane.initialBackoffSeconds` | 5 | 5 | Wait before the first retry. |
-| `MAXIMUM_BACKOFF_SECONDS` | `controlPlane.maximumBackoffSeconds` | 300 | 300 | Upper bound of the wait. Must not be below the initial backoff. Keep it at most half of every Serve deployment's `downscale_delay_s` (Ray's default is 600 s), so a replica that came up for a requeued job is still there when the job returns. |
-| `DEFAULT_DEADLINE_SECONDS` | `controlPlane.defaultDeadlineSeconds` | 21600 (6 h) | 21600 | Deadline of a scheduled execution that asks for none. |
-| `MAXIMUM_DEADLINE_SECONDS` | `controlPlane.maximumDeadlineSeconds` | 86400 (24 h) | 86400 | Longest deadline a caller may ask for. Must not be below the default. |
-| `PER_MODEL_LIMIT` | `controlPlane.perModelLimit` | 1 | **2** | Scheduled runs that may use one model at once, for a model whose file sets no `serving.max_concurrent_runs`. Also the limit of a pipeline that calls no model. |
-| `MAX_CONCURRENT_EXECUTIONS` | `controlPlane.maxConcurrentExecutions` | 4 | 4 | Attempts one control-plane pod runs at once, counting pipeline runs and result deliveries. |
-| `DATABASE_POOL_SIZE` | not set | 20 | | Connections one control-plane pod keeps to PostgreSQL. |
-| `RUNNER_READY_SECONDS` | not set | 60 | | How long a dispatch waits for `GET /pipelines/ready` before it requeues the job. |
-| `CATALOG_RELOAD_SECONDS` | not set | 10 | | How often the control plane looks at the mounted catalog for changes. EMPAIA registration looks for changed apps at the same interval. |
+Not set by the chart. Changing one means adding it to the `env` list in `deploy/helm/templates/control-plane-deployment.yaml`:
 
-The three variables the chart does not set have no chart value. Changing one
-means adding it to the `env` list in
-`deploy/helm/templates/control-plane-deployment.yaml`.
+- `DATABASE_POOL_SIZE` (20): Connections one control-plane pod keeps to PostgreSQL.
+- `RUNNER_READY_SECONDS` (60): How long a dispatch waits for `GET /pipelines/ready` before it requeues the job.
+- `CATALOG_RELOAD_SECONDS` (10): How often the control plane looks at the mounted catalog for changes. EMPAIA registration looks for changed apps at the same interval.
+- `EMPAIA_APP_SERVICE_TIMEOUT_SECONDS` (60): Timeout of each App Service, marketplace and Medical Data Service call.
 
-All durations are seconds and may be fractional. A control plane with an
-invalid setting does not start.
+Code defaults that differ from the chart's, which matter only when the control plane runs without the chart:
 
-Size `maxConcurrentExecutions`, summed over the control-plane pods, against
-what the runner accepts (`max_ongoing_requests + max_queued_requests` per
-replica, times `max_replicas`). Work claimed beyond that is refused by the
-runner and requeued. [Queues and Backpressure](../architecture/queues-and-backpressure.md)
-has the whole picture.
+- `PROVIDER_FINISH_ATTEMPTS`: 3 in the code, 8 in the chart.
+- `PER_MODEL_LIMIT`: 1 in the code, 2 in the chart.
 
-## Pipeline runner `user_config`
+## Pipeline Runner `user_config`
 
-Read by `ReplicaSettings` (`src/model_service/pipeline_runner/settings.py`).
-The chart renders `sharedStorageRoots` and everything under
-`pipelineRunner.userConfig` into it. Unknown keys are refused, and a changed
-`user_config` reconfigures the running replicas.
+Read by `ReplicaSettings` (`src/model_service/pipeline_runner/settings.py`). The chart renders `sharedStorageRoots` and everything under `pipelineRunner.userConfig` into it. Unknown keys are refused, and a changed `user_config` reconfigures the running replicas.
 
 | Key | Code default | Chart default | Meaning |
 | --- | --- | --- | --- |
@@ -190,10 +167,9 @@ The chart renders `sharedStorageRoots` and everything under
 
 The runner also reads the `EMPAIA_*` variables from its pod's environment.
 
-## EMPAIA settings
+## EMPAIA Settings
 
-The chart's `empaia` block turns the provider on and mounts what it needs.
-Everything in it is ignored while `empaia.apiUrls` is empty.
+The chart's `empaia` block turns the provider on and mounts what it needs. Everything in it is ignored while `empaia.apiUrls` is empty.
 
 | Value | Default | Sets | Meaning |
 | --- | --- | --- | --- |
@@ -214,111 +190,46 @@ Everything in it is ignored while `empaia.apiUrls` is empty.
 | `empaia.marketplace.existingSecret` | `""`, required with `idpUrl` | `EMPAIA_CLIENT_SECRET` | Name of an existing Secret holding the client secret. |
 | `empaia.marketplace.clientSecretKey` | `client-secret` | | The key in that Secret. |
 
-`EmpaiaSettings` (`src/model_service/providers/empaia/settings.py`) reads the
-variables with the prefix `EMPAIA_`. One has no chart value:
+`EmpaiaSettings` (`src/model_service/providers/empaia/settings.py`) reads the variables with the prefix `EMPAIA_`. The control plane gets all of them. Worker files include the helper `model-service.empaiaEnv`, which gives the pipeline runner `EMPAIA_API_URLS`, `EMPAIA_WORKSPACE_ROOT` and `EMPAIA_SLIDE_ROOT`, and the helpers `model-service.slideVolumeMount`, `model-service.slideVolume` and `model-service.empaiaDns` for the slide volume and DNS. A worker file must mount the workspace claim itself.
 
-| Variable | Code default | Meaning |
-| --- | --- | --- |
-| `EMPAIA_APP_SERVICE_TIMEOUT_SECONDS` | 60 | Timeout of each App Service, marketplace and Medical Data Service call. |
+Settings that go together are checked at start: a marketplace URL needs an organization ID, a Medical Data Service URL needs a marketplace, and an identity provider URL needs the client ID and secret.
 
-The control plane gets all of them. Worker files include the helper
-`model-service.empaiaEnv`, which gives the pipeline runner `EMPAIA_API_URLS`,
-`EMPAIA_WORKSPACE_ROOT` and `EMPAIA_SLIDE_ROOT`, and the helpers
-`model-service.slideVolumeMount`, `model-service.slideVolume` and
-`model-service.empaiaDns` for the slide volume and DNS. A worker file must
-mount the workspace claim itself.
+How the provider uses these is in [EMPAIA Integration](../architecture/empaia.md).
 
-Settings that go together are checked at start: a marketplace URL needs an
-organization ID, a Medical Data Service URL needs a marketplace, and an
-identity provider URL needs the client ID and secret.
+## From a Model File to a Serve Application
 
-How the provider uses these is in
-[EMPAIA Integration](../architecture/empaia.md).
+The chart renders one Serve application per deployed model, from its catalog file after the environment's patch.
 
-## From a model file to a Serve application
+- application `name`, `route_prefix`: the file name: `<id>`, `/<id>`
+- `import_path`: `model_service.model_host.serve:app`, the same for every model
+- deployment `name`: `Model`
+- `ray_actor_options.num_cpus`: `resources.cpus`, 1 when left out
+- `ray_actor_options.num_gpus`: `resources.gpus`, 0 when left out
+- `ray_actor_options.memory`: `resources.memory_gib` in bytes, required
+- `ray_actor_options.resources`: the CPU marker resource, only for a model without a GPU
+- `ray_actor_options.runtime_env.env_vars`: `modelSettings.env`
+- `autoscaling_config.min_replicas`: `serving.min_replicas`, else 0
+- `autoscaling_config.max_replicas`: `serving.max_replicas`, else 4
+- `autoscaling_config.target_ongoing_requests`: `serving.target_ongoing_requests`, else half of `batching.max_size`, at least 1
+- `autoscaling_config.downscale_delay_s`: `serving.downscale_delay_s`, only when given; otherwise Ray's default
+- `max_ongoing_requests`: `serving.max_ongoing_requests`, else 2 × `batching.max_size`
+- `max_queued_requests`: `serving.max_queued_requests`, else 16 × `batching.max_size`
+- `runtime_env.config.setup_timeout_seconds`: `modelSettings.setupTimeoutSeconds`, when set
+- `user_config`: `{id, declaration, cache_root}`: the ID, the model document after the patch, and `modelSettings.cacheRoot`
 
-The chart renders one Serve application per deployed model, from its
-catalog file after the environment's patch.
+`batching.max_size` and `batching.wait_s` do not become Serve options: the model host batches tiles itself ([Queues and Backpressure](../architecture/queues-and-backpressure.md#5-batching-in-the-model-host-batching)). Keep `max_ongoing_requests` at or above `batching.max_size`, or batches never fill.
 
-| Serve option | Comes from |
-| --- | --- |
-| application `name`, `route_prefix` | the file name: `<id>`, `/<id>` |
-| `import_path` | `model_service.model_host.serve:app`, the same for every model |
-| deployment `name` | `Model` |
-| `ray_actor_options.num_cpus` | `resources.cpus`, 1 when left out |
-| `ray_actor_options.num_gpus` | `resources.gpus`, 0 when left out |
-| `ray_actor_options.memory` | `resources.memory_gib` in bytes, required |
-| `ray_actor_options.resources` | the CPU marker resource, only for a model without a GPU |
-| `ray_actor_options.runtime_env.env_vars` | `modelSettings.env` |
-| `autoscaling_config.min_replicas` | `serving.min_replicas`, else 0 |
-| `autoscaling_config.max_replicas` | `serving.max_replicas`, else 4 |
-| `autoscaling_config.target_ongoing_requests` | `serving.target_ongoing_requests`, else half of `batching.max_size`, at least 1 |
-| `autoscaling_config.downscale_delay_s` | `serving.downscale_delay_s`, only when given; otherwise Ray's default |
-| `max_ongoing_requests` | `serving.max_ongoing_requests`, else 2 × `batching.max_size` |
-| `max_queued_requests` | `serving.max_queued_requests`, else 16 × `batching.max_size` |
-| `runtime_env.config.setup_timeout_seconds` | `modelSettings.setupTimeoutSeconds`, when set |
-| `user_config` | `{id, declaration, cache_root}`: the ID, the model document after the patch, and `modelSettings.cacheRoot` |
+`serving.max_concurrent_runs` is not a Serve option either. The control plane reads it as the number of scheduled runs that may use the model at once.
 
-`batching.max_size` and `batching.wait_s` do not become Serve options: the
-model host batches tiles itself
-([Queues and Backpressure](../architecture/queues-and-backpressure.md#batching-in-the-model-host)).
-Keep `max_ongoing_requests` at or above `batching.max_size`, or batches never
-fill.
+The contract is written out in `src/model_service/model_host/__init__.py` and rendered by `model-service.modelApplication` in `deploy/helm/templates/_helpers.tpl`.
 
-`serving.max_concurrent_runs` is not a Serve option either. The control
-plane reads it as the number of scheduled runs that may use the model at
-once.
+## Environment Patches
 
-The contract is written out in `src/model_service/model_host/__init__.py`
-and rendered by `model-service.modelApplication` in
-`deploy/helm/templates/_helpers.tpl`.
+A patch has the path of its base file under the environment folder: `deploy/helm/environments/<environment>/models/<id>.yaml` patches `catalog/models/<id>.yaml`. A patch without a base file fails the render and the catalog load. The chart and the catalog loader (`src/model_service/catalog/merge.py`) merge it the same way; the rules and their pitfalls are in [Adding a Model](adding-models.md#per-environment-differences).
 
-## Environment patches
+A patch is checked by `catalog/.schemas/models.patch.schema.json` or `pipelines.patch.schema.json`, where every key is optional. `uv run pytest tests/catalog` loads the catalog once per environment folder, so it checks every patch.
 
-A patch has the path of its base file under the environment folder:
-`deploy/helm/environments/<environment>/models/<id>.yaml` patches
-`catalog/models/<id>.yaml`. A patch without a base file fails the render and
-the catalog load.
-
-The merge is the same in the chart and in the catalog loader
-(`src/model_service/catalog/merge.py`):
-
-- mappings merge key by key;
-- a scalar or a list replaces the base value;
-- `null` removes the key.
-
-A patch is checked by `catalog/.schemas/models.patch.schema.json` or
-`pipelines.patch.schema.json`, where every key is optional. Start the file
-with the schema comment to get editor completion:
-
-```yaml
-# yaml-language-server: $schema=../../../../../catalog/.schemas/models.patch.schema.json
-batching: {max_size: 64}
-resources: {gpus: 0.5, cpus: 2}
-serving: {max_replicas: 1, downscale_delay_s: 300}
-```
-
-`uv run pytest tests/catalog` loads the catalog once per environment folder,
-so it checks every patch. [Adding a model](adding-models.md#per-environment-differences)
-shows the pitfalls, such as a patch of `loader.uri` that keeps the base
-file's `sha256`.
-
-## Worker groups
-
-A worker file is one `workerGroupSpecs` entry of the RayService, rendered as
-a Helm template. Nothing in it is read by model-service code; it is plain
-KubeRay configuration. The parts that interact with the settings above:
-
-| In the worker file | Interacts with |
-| --- | --- |
-| `rayStartParams.resources` on CPU groups, from the helper `model-service.cpuWorkerRayResources` | `cpuWorkerResource`: without it the runner and CPU-only models cannot be placed. |
-| `rayStartParams.num-cpus`, `num-gpus`, and the pod's resource limits | Each model's `resources` and the runner's `ray_actor_options`. A replica is placed only on a worker with that much free. |
-| `minReplicas`, `maxReplicas` | How many workers the Ray autoscaler may start. With `minReplicas: 0` the group scales to zero when idle. |
-| `TMPDIR` and its `emptyDir`, from the `model-service.tmpDir*` helpers | `tmpDir.size`. |
-| Volume mounts | `sharedStorageRoots`, `modelSettings.cacheRoot`, `HF_HOME`, `empaia.workspaceRoot`, `empaia.slideVolume`. |
-| `env` | Loader credentials, proxy variables, the Ray log settings from `model-service.rayLogEnv`, the EMPAIA variables. |
-
-## Fixed in the templates
+## Fixed in the Templates
 
 These have no value. Changing one means editing the template.
 
@@ -332,10 +243,9 @@ These have no value. Changing one means editing the template.
 | Control-plane rollout | `templates/control-plane-deployment.yaml` | rolling, one extra pod, none unavailable |
 | Database name and user | `templates/postgres.yaml` | `model_service` |
 
-## Related
+## Related Guides
 
 - [Deployment Guide](deployment-guide.md)
 - [Troubleshooting](troubleshooting.md)
 - [Queues and Backpressure](../architecture/queues-and-backpressure.md)
-- [Adding a model](adding-models.md): `batching`, `resources` and `serving`
-  in a model file.
+- [Adding a Model](adding-models.md): `batching`, `resources` and `serving` in a model file.

@@ -1,51 +1,72 @@
 # Model Service
 
-Model Service runs pathology models and whole-slide pipelines on Ray Serve
-and Kubernetes. A model is one YAML file that names its weights, runtime and
-input and output. A pipeline is one YAML file that turns a slide into one
-output file, such as a heatmap or a table of embeddings. A control plane
-serves the HTTP API and runs pipelines as durable jobs.
+Model deployment infrastructure for RationAI using Ray Serve on Kubernetes. It runs pathology models and whole-slide pipelines that are YAML files in a catalog, behind a control plane that serves the HTTP API and runs pipelines as durable jobs.
 
-## In short
+This repository contains:
 
-- **A new model is one file** in `catalog/models/`. No Python, no Dockerfile.
-- **A new pipeline is one file** in `catalog/pipelines/`: an ordered list of
-  steps built from existing components and models.
-- **Code is needed only for a missing component**: a loader, runtime,
-  transform, split, gather or data format, written as one class in
-  `src/components/`.
-- **Every file is checked before it runs.** `uv run pytest tests/catalog`
-  loads the whole catalog and reports each mistake with the file, the YAML
-  path, what would fit and how to fix it. The control plane runs the same
-  load on what is deployed.
-- **A pipeline can be offered as an EMPAIA app** by adding a
-  `providers.empaia` section to its file.
+- `catalog/`: One YAML file per model (`models/`) and per pipeline (`pipelines/`). The file name is the ID.
+- `deploy/helm/`: A Helm chart that renders and deploys a KubeRay `RayService`, the control plane and PostgreSQL, with one folder per environment.
+- `deploy/images/`: Dockerfiles for the control plane and the Ray CPU and GPU images.
+- `docs/`: MkDocs documentation and architecture guides.
+- `src/components/`: The classes catalog files name with `use:` (loaders, runtimes, transforms, splits, gathers) and the data formats.
+- `src/model_service/`: The service itself: catalog loader, control plane, model host and pipeline runner.
+- `tests/`: The test suite. `tests/catalog` checks the catalog files.
+- `tools/generate.py`: Writes the JSON Schemas and `docs/reference/`.
 
 ## Documentation
 
-The documentation is in `docs/` and builds with MkDocs. Start at
-[docs/index.md](docs/index.md).
+- MkDocs content: `docs/`
+- Key pages:
+  - `docs/available-models.md`
+  - `docs/get-started/quick-start.md`
+  - `docs/guides/deployment-guide.md`
+  - `docs/guides/adding-models.md`
+  - `docs/guides/adding-pipelines.md`
+  - `docs/guides/writing-components.md`
+  - `docs/guides/http-api.md`
+  - `docs/guides/configuration-reference.md`
+  - `docs/guides/troubleshooting.md`
+  - `docs/architecture/overview.md`
+  - `docs/architecture/request-lifecycle.md`
+  - `docs/architecture/queues-and-backpressure.md`
+  - `docs/architecture/empaia.md`
+  - `docs/reference/` (generated)
 
-| I want to | Read |
-| --- | --- |
-| Run a model or pipeline that is already deployed | [Quick Start](docs/get-started/quick-start.md) |
-| Set up a checkout | [Development Setup](docs/guides/development.md) |
-| Add a model | [Adding a Model](docs/guides/adding-models.md) |
-| Add a pipeline | [Adding a Pipeline](docs/guides/adding-pipelines.md) |
-| Write a component or a data format | [Writing a Component](docs/guides/writing-components.md) |
-| Deploy and operate the service | [Deployment Guide](docs/guides/deployment-guide.md) |
-| Understand how it is built | [Architecture Overview](docs/architecture/overview.md) |
-| Look up a component, model, pipeline or format | [docs/reference/](docs/reference/components.md) (generated) |
+## Quick Start (Kubernetes)
 
-## Use it
+Full walkthrough: `docs/guides/deployment-guide.md` to deploy, `docs/get-started/quick-start.md` to run a pipeline.
 
-`$API` is the control plane's base URL.
+### Prerequisites
+
+- Kubernetes cluster with KubeRay operator installed
+- `kubectl` configured for the cluster
+- `helm` installed locally
+- The images built and an environment folder `deploy/helm/environments/<environment>/` with `values.yaml` and `secrets.yaml`, as the deployment guide describes
+
+### Deploy
+
+```bash
+helm upgrade --install <release-name> deploy/helm -n <namespace> \
+  -f deploy/helm/environments/<environment>/values.yaml \
+  -f deploy/helm/environments/<environment>/secrets.yaml
+kubectl get rayservice <release-name> -n <namespace>
+```
+
+### Access locally
+
+```bash
+kubectl port-forward -n <namespace> svc/<release-name>-control-plane 8080:8080
+export API=http://localhost:8080
+```
+
+### Test the reference pipeline (`prostate-heatmap`)
+
+`catalog/pipelines/prostate-heatmap.yaml` scores each tile of a prostate slide into a heatmap. Schedule it on a slide that lies on shared storage:
 
 ```bash
 # What can I run?
 curl "$API/v1/pipelines"
 
-# Schedule a pipeline on a slide that lies on shared storage.
 curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: $(uuidgen)" \
@@ -59,55 +80,32 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
 curl "$API/v1/executions/<execution-id>"
 ```
 
-`root` must lie within a storage root the deployment allows, and `path` and
-`output_path` are relative to it. The
-[Quick Start](docs/get-started/quick-start.md) walks through this, and the
-[HTTP API](docs/guides/http-api.md) page lists every route.
+`root` must lie within a storage root the deployment allows, and `path` and `output_path` are relative to it.
 
-## Layout
+### Clean up
 
-```text
-catalog/
-  models/            one YAML file per model; the file name is its ID
-  pipelines/         one YAML file per pipeline
-src/
-  components/        the classes catalog files name with `use:`, and the data formats
-  model_service/     the service: catalog loader, control plane, model host, pipeline runner
-deploy/
-  helm/              the Helm chart, with one folder per environment
-  images/            Dockerfiles
-tools/generate.py    writes the JSON Schemas and docs/reference/
-tests/               the test suite; tests/catalog checks the catalog files
-docs/                this documentation
+```bash
+helm uninstall <release-name> -n <namespace>
 ```
 
-## Develop
+## Development
 
-Python 3.12 or newer and [uv](https://docs.astral.sh/uv/) are required. Some
-dependencies come from a private Git repository over SSH, so the install
-needs access to it.
+A new model or pipeline is one YAML file in `catalog/`. Python is needed only for a missing component. Setup, tests, the generator and linting are in `docs/guides/development.md`.
 
 ```bash
 export UV_CACHE_DIR=.cache/uv
-uv sync --all-extras --no-extra gpu --group docs   # install
-
-uv run pytest tests/catalog                        # check the catalog files
-uv run pytest                                      # the whole suite
-PYTHONPATH=src uv run tools/generate.py            # regenerate schemas and reference docs
-uv run ruff check                                  # lint
-uv run mkdocs serve                                # preview the documentation
+uv sync --all-extras --no-extra gpu --group docs
+uv run pytest
 ```
-
-Details are in [Development Setup](docs/guides/development.md).
 
 ## Support
 
-Report bugs and request features in
-[GitHub Issues](https://github.com/RationAI/model-service/issues).
+- **Issues:** Report bugs or request features via [GitHub Issues](https://github.com/RationAI/model-service/issues)
+- **Contact:** RationAI team at Masaryk University
 
 ## License
 
-MIT. See `LICENSE`.
+This project is licensed under the MIT License. See the `LICENSE` file for details.
 
 ## Authors
 

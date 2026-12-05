@@ -25,15 +25,16 @@ nav:
   - Home: index.md
   - Get Started:
       - Quick Start: get-started/quick-start.md
-      - Available Models and Pipelines: available-models.md
-      - HTTP API: guides/http-api.md
+      - Installation: https://docs.ray.io/en/latest/cluster/kubernetes/getting-started/kuberay-operator-installation.html
+      - First Deployment: https://docs.ray.io/en/latest/serve/production-guide/kubernetes.html
   - Guides:
-      - Development Setup: guides/development.md
+      - Deployment Guide: guides/deployment-guide.md
       - Adding a Model: guides/adding-models.md
       - Adding a Pipeline: guides/adding-pipelines.md
       - Writing a Component: guides/writing-components.md
-      - Deployment Guide: guides/deployment-guide.md
       - Configuration Reference: guides/configuration-reference.md
+      - HTTP API: guides/http-api.md
+      - Development Setup: guides/development.md
       - Troubleshooting: guides/troubleshooting.md
   - Architecture:
       - Overview: architecture/overview.md
@@ -47,6 +48,7 @@ nav:
       - Pipelines: reference/pipelines.md
       - Data Formats: reference/formats.md
   - Glossary: glossary.md
+  - Available Models: available-models.md
 
 markdown_extensions:
   - admonition
