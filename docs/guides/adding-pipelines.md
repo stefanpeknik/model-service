@@ -1,4 +1,4 @@
-# Adding a pipeline
+# Adding a Pipeline
 
 A pipeline is one YAML file in `catalog/pipelines/`. A typical one takes a
 whole slide, cuts it into tiles, sends them to a model and writes one output

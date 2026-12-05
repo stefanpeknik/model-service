@@ -1,4 +1,4 @@
-# Development setup
+# Development Setup
 
 How to get a working checkout, and the commands to run before every commit.
 Do this once before [adding a model](adding-models.md) or

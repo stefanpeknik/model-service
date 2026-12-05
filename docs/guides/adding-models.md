@@ -1,4 +1,4 @@
-# Adding a model
+# Adding a Model
 
 A model is one YAML file in `catalog/models/`. The file names where the
 weights come from, what runs them and what goes in and out. One generic model
