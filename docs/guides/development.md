@@ -1,7 +1,7 @@
 # Development setup
 
-Get a working checkout and learn the commands you run before every commit. Do
-this once before [adding a model](adding-models.md) or
+How to get a working checkout, and the commands to run before every commit.
+Do this once before [adding a model](adding-models.md) or
 [adding a pipeline](adding-pipelines.md).
 
 ## What you need
@@ -10,12 +10,12 @@ this once before [adding a model](adding-models.md) or
 - [`uv`](https://docs.astral.sh/uv/). Every Python command in this repository
   runs through it.
 - SSH access to the Git host of the EMPAIA SDK fork. The `control-plane` and
-  `pipeline-runner` extras install `rationai-empaia` from that fork over SSH,
-  as `[tool.uv.sources]` in `pyproject.toml` shows.
+  `pipeline-runner` extras install `rationai-empaia` from that fork over SSH.
+  `[tool.uv.sources]` in `pyproject.toml` names the host. Without access the
+  install below fails, so ask the team for it first.
 - `helm`, optional. Without it the chart tests skip.
 
-No database and no cluster are needed. The scheduler tests use in-memory
-storage.
+The tests need no database and no cluster.
 
 ## Install
 
@@ -29,7 +29,7 @@ you work in.
 
 Plain `uv sync` is not enough. The catalog tests import `jsonschema`, which
 only the `control-plane` extra installs. Each extra holds what one process
-needs:
+needs. The install downloads PyTorch, so the first run takes a while.
 
 | Extra | Process |
 | --- | --- |
@@ -53,7 +53,8 @@ uv run pytest tests/catalog
 
 They load `catalog/` on its own and once more for every environment folder
 under `deploy/helm/environments/`, so a patch that breaks a model fails here
-too.
+too. A failure lists every mistake as
+`<file>:<YAML path>: <what's wrong>. <what would fit>. Hint: <how to fix>`.
 
 Before you commit, run the whole suite:
 
@@ -104,8 +105,9 @@ uv run ruff format
 uv run mypy src
 ```
 
-Ruff reads `.ruff.toml` and fixes what it can on its own. Mypy reads
-`.mypy.ini` and runs in strict mode with the pydantic plugin.
+Ruff reads `.ruff.toml`, which turns fixing on, so `ruff check` rewrites what
+it can fix. Mypy reads `.mypy.ini` and runs in strict mode with the pydantic
+plugin. It takes about half a minute.
 
 ## Repository layout
 
@@ -140,7 +142,7 @@ writes:
 An editor that runs the YAML language server, such as VS Code with the YAML
 extension, reads it and then completes keys, lists each component's options
 and underlines mistakes as you type. You don't write the line yourself. Create
-the file, run the generator and the line appears.
+the file, run the generator and it adds the line.
 
 The schema catches misspelt keys and wrong types. It can't follow a value
 through a pipeline's steps, so `uv run pytest tests/catalog` stays the real
@@ -168,8 +170,6 @@ outputs. `tests/conftest.py` skips them unless you select them:
 uv run pytest -m live
 ```
 
-They need a running deployment and read its addresses from
-`MODEL_SERVICE_SERVE_URL` and `MODEL_SERVICE_CONTROL_PLANE_URL`, and the
-reference set from `MODEL_SERVICE_GOLDEN_DIR`. The header of
-`tests/live/test_golden.py` lists every variable. You don't need them to add a
-model or a pipeline.
+They need a running deployment. The header of `tests/live/test_golden.py`
+lists the environment variables that point them at it. You don't need them to
+add a model or a pipeline.

@@ -1,11 +1,12 @@
 # Writing a Component
 
 Catalog files name components with `{use: <name>, …options}`. Most models and
-pipelines need no new code: check [Components](../reference/components.md)
-first. When the piece you need is missing, you write it as one class in one
-file under `src/components/`, with one test. You do not touch the catalog
-loader, the model host or the pipeline runner. A folder scan finds the class,
-checks its declaration and lists it in the generated reference.
+pipelines need no new code, so check
+[Components](../reference/components.md) first. When the piece you need is
+missing, you write it as one class in one file under `src/components/`, with
+one test. You do not touch the catalog loader, the model host or the pipeline
+runner. A folder scan finds the class and the generator lists it in the
+reference.
 
 This page needs a working checkout; see [Development Setup](development.md).
 

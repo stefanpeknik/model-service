@@ -1,8 +1,8 @@
 # Adding a pipeline
 
-A pipeline is one YAML file in `catalog/pipelines/`. It takes a whole slide,
-cuts it into tiles, sends them to a model and writes one output file. The
-pipeline runner executes every such file, so you write no Python.
+A pipeline is one YAML file in `catalog/pipelines/`. A typical one takes a
+whole slide, cuts it into tiles, sends them to a model and writes one output
+file. The pipeline runner executes every such file, so you write no Python.
 
 You need a model in the catalog first, see [Adding a model](adding-models.md),
 and a checkout set up with [Development setup](development.md). Terms are in
@@ -59,7 +59,7 @@ and refuses any other:
 | `output` | yes | The name of the output. |
 | `providers` | no | How the pipeline is offered outside the HTTP API. Today that is an EMPAIA app. |
 
-The fastest start is to copy the pipeline closest to yours.
+Start by copying the pipeline closest to yours.
 [Pipelines](../reference/pipelines.md) lists all of them.
 `prostate-heatmap.yaml` and `episeg-heatmap.yaml` write a score map, and
 `virchow2-embeddings.yaml` and `prov-gigapath-embeddings.yaml` write a table
@@ -96,15 +96,15 @@ takes.
 ### The chain check
 
 When the catalog loads, the loader follows the value from the slide through
-every step, with the real shapes of your models. Each step declares the value
-it takes and the value it gives. The loader compares five things: value type,
-dtype, shape, item count, either one or many, and resolution in mpp. It
+every step, with the shapes your model files declare. Each step declares the
+value it takes and the value it gives. The loader compares value type, dtype,
+shape, resolution in mpp, and whether the value is one item or many. It
 reports the first step that takes something other than what it is given.
 
-You match three numbers by hand. The `tile_size` and `mpp` of `tiles` must
-equal the model's `input.shape` and `input.mpp`. For `prostate-classifier-1`
-those are `[3, 512, 512]` and `0.468`. The **Takes** and **Gives** lines in
-the reference say what fits each component.
+You match two numbers by hand. The `tile_size` and `mpp` of `tiles` must equal
+the height and width in the model's `input.shape` and its `input.mpp`. For
+`prostate-classifier-1` those are `[3, 512, 512]` and `0.468`. The **Takes**
+and **Gives** lines in the reference say what fits each component.
 
 ## Where tiles are cut
 
@@ -129,8 +129,8 @@ tile must pass every one. `prostate-heatmap` uses `tissue_otsu` and `roi`.
 
 The option `min_valid_fraction` of `tiles` sets how much of a tile each mask
 must mark valid. At the default `0.0` any valid pixel is enough. At `0.5` more
-than half the tile must be valid. Drawn regions only need to share some area
-with the tile.
+than half the tile must be valid. Regions from `roi` ignore the option. A
+tile only needs to share some area with one of them.
 
 ## Parameters
 
@@ -158,13 +158,11 @@ equal the option's name. The rules:
   because the option of `tiles` does.
 - Several options may bind to one parameter if their schemas are equal.
 - The default must be a value the option accepts.
-- Options of a model step can't be bound. A model step has no options.
 
 A caller sends values by name in the `parameters` object of a run request. The
-control plane then loads the file again with those values in place of the
-defaults, so every load-time check runs on what the run uses. It refuses a
-name the pipeline doesn't declare and a value the option or the chain refuses,
-and the reply says what the load reported.
+control plane then resolves the pipeline again with those values in place of
+the defaults, so every load-time check runs on what the run uses. It refuses a
+name the pipeline doesn't declare and a value the option or the chain refuses.
 
 `GET /v1/pipelines` lists each pipeline's parameters with their schema and
 default.
@@ -225,11 +223,12 @@ catalog/pipelines/my-embeddings.yaml:output: `output: embeddings` cannot be writ
 A misspelt model ID lists the models that exist:
 
 ```text
-catalog/pipelines/my-heatmap.yaml:steps[3].model: no model `episeg-2`. Models: episeg-1, prov-gigapath, virchow2. Hint: add catalog/models/episeg-2.yaml or fix the name
+catalog/pipelines/my-heatmap.yaml:steps[3].model: no model `episeg-2`. Models: episeg-1, prostate-classifier-1, prov-gigapath, virchow2. Hint: add catalog/models/episeg-2.yaml or fix the name
 ```
 
 When the tests pass, regenerate the schemas and the reference pages and commit
-them with your file. Before you deploy, run the whole suite once.
+them with your file. Then run the whole suite, which also checks that the
+generated files are current.
 
 ```sh
 PYTHONPATH=src uv run tools/generate.py
@@ -240,8 +239,9 @@ uv run pytest
 
 Pipelines reach a cluster through the Helm chart, like models.
 
-1. Look at `pipelines` in the environment's `values.yaml`. With `["*"]` every
-   catalog file deploys. If it lists IDs, add yours.
+1. Look at `pipelines` in
+   `deploy/helm/environments/<environment>/values.yaml`. With `["*"]`, the
+   chart's default, every catalog file deploys. If it lists IDs, add yours.
 2. Make sure the models your pipeline calls deploy too. The chart refuses to
    render a pipeline whose model the release leaves out, and its message names
    both.

@@ -35,14 +35,14 @@ them.
 | split | A component that turns one item into many: `tiles`. |
 | transform | A component that maps each item to one item. One that works on bare arrays also fits a model's `pre` and `post`. |
 | validity band | Where on the slide an item's data means anything. Mask steps such as `tissue_otsu` and `roi` narrow it, and `tiles` skips what lies outside. |
-| value | What flows from step to step. A step declares the value it takes and gives by value type, dtype, shape, count, either one or many, and resolution. |
+| value | What flows from step to step. A step declares the value it takes and the value it gives: value type, dtype, shape, resolution, and whether it is one item or many. |
 | value type | The name of what a value is: `slide`, `image`, `scores`, `embedding`, `table`, `value`, `regions`. |
 
 ## Running
 
 | Term | Meaning |
 | --- | --- |
-| attempt | One try at running an execution. A retryable failure or a lost lease leads to another, up to a limit. |
+| attempt | One try at running an execution. A retryable failure or an expired lease leads to another, up to a limit. |
 | capacity slot | The right to use one model for one scheduled run. A model has `serving.max_concurrent_runs` slots, or the control plane's `PER_MODEL_LIMIT` when the file leaves it out, and an attempt starts only when every model it calls has one free. |
 | control plane | The FastAPI service outside Ray that serves the HTTP API, holds the scheduler and loads the catalog. |
 | data plane | The Ray Serve side that does the computing: the model hosts and the pipeline runner. |

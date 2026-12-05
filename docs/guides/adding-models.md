@@ -19,13 +19,12 @@ A file is enough when existing components cover your model:
 
 [Components](../reference/components.md) lists every component with its
 options. If one is missing, for example a runtime for another framework, write
-it first with [Writing a component](writing-components.md). Everything else on
-this page stays the same.
+it first with [Writing a component](writing-components.md).
 
 ## Copy the closest file
 
-Don't start from an empty file. Copy the model closest to yours and rename the
-copy. The file name is the model ID. It may hold lowercase letters, digits and
+Copy the model closest to yours and rename the copy. The file name is the
+model ID, which callers see in URLs. It may hold lowercase letters, digits and
 single hyphens, as in `my-model.yaml`.
 
 | File | Weights | Runtime | Takes | Gives |
@@ -68,13 +67,12 @@ are plain blocks. An unknown key anywhere is an error.
 | `serving` | no | Scaling and queue limits. See below. |
 
 TensorRT, FP16 and thread counts are options of the `onnx` runtime, and
-autocast is an option of `timm`. Their tables are in the generated reference,
-which is always current.
+autocast is an option of `timm`.
 
 Only transforms that work on bare arrays fit `pre` and `post`. In
 [Transforms](../reference/components.md#transforms) those are the entries
-headed "(transform)". The ones headed "(item transform)" need a slide and
-belong in a pipeline.
+headed "(transform)". The ones headed "(item transform)" need the slide or
+tile positions and belong in a pipeline.
 
 ### `serving`
 
@@ -85,7 +83,7 @@ from `batching.max_size`:
 | --- | --- |
 | `min_replicas` | 0, so an idle model frees its GPU |
 | `max_replicas` | 4 |
-| `target_ongoing_requests` | half of `max_size` |
+| `target_ongoing_requests` | half of `max_size`, at least 1 |
 | `max_ongoing_requests` | 2 x `max_size` |
 | `max_queued_requests` | 16 x `max_size` |
 | `downscale_delay_s` | Ray Serve's default of 600 |
@@ -135,14 +133,14 @@ a score map. That is why the example has `post: [{use: class_scores}]`, which
 turns `(classes,)` into `(classes, 1, 1)`. For an encoder that returns one
 vector, `one_summary` adds the summaries axis the same way.
 
-A running replica checks every batch as well. An output of another shape, a
-value that is not finite, or a score outside `range` fails the request with
-`invalid_model_output`.
+A running replica checks every output as well. An output of another shape, a
+value that is not finite, or a score outside `range` fails the pipeline run
+with `invalid_model_output`, which is not retried.
 
 ## A model that takes another model's output
 
 A model file never names another model. A classification head is a model whose
-`input` is an embedding:
+`input` is an embedding. This file is an example and is not in the catalog:
 
 ```yaml
 loader: {use: mlflow, uri: "mlflow-artifacts:/…/tissue-head.onnx"}
@@ -191,7 +189,8 @@ The digest matters in two places:
   gets an empty folder, so a TensorRT model builds its engine again on the
   next start. The first start after such a change is slow.
 
-`GET /v1/models/<id>` shows the digest of the file the control plane loaded.
+`GET /v1/models/<id>` on the control plane shows the digest of the file it
+loaded.
 
 ## Pinning weights
 
@@ -213,7 +212,7 @@ it and `episeg-1.yaml` does not.
 uv run pytest tests/catalog
 ```
 
-One run reports every mistake in every file. Each error has the same form,
+One run reports every mistake in every file, each as
 `<file>:<YAML path>: <what's wrong>. <what would fit>. Hint: <how to fix>`.
 A misspelt option and a shape with a missing axis look like this:
 
@@ -223,7 +222,7 @@ catalog/models/my-model.yaml:output.shape[2]: missing key `output.shape[2]`. sha
 ```
 
 When the tests pass, regenerate the schemas and the reference pages and commit
-them with your file:
+them with your file. `tests/test_generated.py` fails until you do.
 
 ```sh
 PYTHONPATH=src uv run tools/generate.py
@@ -249,7 +248,8 @@ serving: {max_replicas: 1, downscale_delay_s: 300}
 The loader merges the patch over the base file:
 
 - Mappings merge key by key. The patch above keeps the base file's `wait_s`
-  and `memory_gib`.
+  and `memory_gib`. Options of a component merge the same way, so a patch
+  need not repeat `use`.
 - A scalar or a list replaces the base value. A patch can't append to `pre`.
 - `null` removes a key the base file has, so the key's default applies again.
   `post: null` drops the base file's `post` list.
@@ -269,8 +269,9 @@ every patch.
 Models reach a cluster through the Helm chart, which reads `catalog/`
 directly.
 
-1. Look at `models` in the environment's `values.yaml`. With `["*"]` every
-   catalog file deploys. If it lists IDs, add yours.
+1. Look at `models` in
+   `deploy/helm/environments/<environment>/values.yaml`. With `["*"]`, the
+   chart's default, every catalog file deploys. If it lists IDs, add yours.
 2. Deploy with the [Deployment guide](deployment-guide.md). A new model file
    needs a `helm upgrade` and no new image.
 3. Ask the control plane for the model. The reply holds its `id`, the

@@ -16,7 +16,8 @@ serves the HTTP API and runs pipelines as durable jobs.
   `src/components/`.
 - **Every file is checked before it runs.** `uv run pytest tests/catalog`
   loads the whole catalog and reports each mistake with the file, the YAML
-  path, what would fit and how to fix it.
+  path, what would fit and how to fix it. The control plane runs the same
+  load on what is deployed.
 - **A pipeline can be offered as an EMPAIA app** by adding a
   `providers.empaia` section to its file.
 
@@ -38,8 +39,7 @@ The documentation is in `docs/` and builds with MkDocs. Start at
 
 ## Use it
 
-The control plane lists what is deployed, runs pipelines and reports on
-them. `$API` is its base URL.
+`$API` is the control plane's base URL.
 
 ```bash
 # What can I run?
@@ -51,7 +51,7 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
   -H "Idempotency-Key: $(uuidgen)" \
   -d '{
         "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},
-        "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/shared"}},
+        "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
         "output_path": "out/a-heatmap.npz"
       }'
 
@@ -59,7 +59,8 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
 curl "$API/v1/executions/<execution-id>"
 ```
 
-`root` must lie within a storage root the deployment allows. The
+`root` must lie within a storage root the deployment allows, and `path` and
+`output_path` are relative to it. The
 [Quick Start](docs/get-started/quick-start.md) walks through this, and the
 [HTTP API](docs/guides/http-api.md) page lists every route.
 
@@ -101,12 +102,12 @@ Details are in [Development Setup](docs/guides/development.md).
 
 ## Support
 
-- **Issues:** Report bugs or request features via [GitHub Issues](https://github.com/RationAI/model-service/issues)
-- **Contact:** RationAI team at Masaryk University
+Report bugs and request features in
+[GitHub Issues](https://github.com/RationAI/model-service/issues).
 
 ## License
 
-This project is licensed under the MIT License. See the `LICENSE` file for details.
+MIT. See `LICENSE`.
 
 ## Authors
 

@@ -43,8 +43,8 @@ There are two planes:
 A pipeline run enters through the control plane, which sends it to the
 pipeline runner. The runner reads the slide, cuts tiles and calls the models
 through Ray handles. Raw inference on a single tile does not pass through the
-control plane: the caller posts it to the model's Ray Serve route (see
-[Available Models and Pipelines](../available-models.md)).
+control plane. The caller posts it to the model's Ray Serve route, as
+[Available Models and Pipelines](../available-models.md) describes.
 
 ## Two folders you write, one you do not
 
@@ -107,7 +107,7 @@ or reports what is wrong.
 4. **Resolve pipelines.** Models resolve first so pipelines can call them.
    The chain check walks `steps` with one value, which starts as the slide:
    each step must take what the step before gives, compared by value type,
-   dtype, shape, item count and resolution. Parameters are bound to options,
+   dtype, shape, resolution and one item or many. Parameters are bound to options,
    the pipeline's inputs are derived from its components, and the last step
    must give one item whose value type has a data format.
 
@@ -146,9 +146,8 @@ when the files change. A catalog that fails to load is not swapped in: the
 control plane keeps the one it has, and `GET /healthz/catalog` answers 503
 with `reload_failed` and the error until a later version loads.
 
-So a catalog change needs a chart upgrade and nothing else: no image build
-and no control-plane restart. A component change is code and needs new
-images. The [Deployment Guide](../guides/deployment-guide.md) has the
+A catalog change therefore needs a chart upgrade, with no image build and
+no control-plane restart. A component change is code and needs new images. The [Deployment Guide](../guides/deployment-guide.md) has the
 commands.
 
 The pipeline runner holds no catalog. Each request carries the pipeline
