@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING
-
-import yaml
 
 from model_service.catalog.models import FOLDER
 from model_service.catalog.models.fields import Fields
@@ -16,12 +13,11 @@ if TYPE_CHECKING:
     from model_service.catalog import Catalog
 
 
-def models_page(catalog: Catalog, environments: Path) -> str:
+def models_page(catalog: Catalog) -> str:
     """Render the models reference.
 
     Args:
         catalog: The base catalog.
-        environments: The folder of environments, for their patches.
 
     Returns:
         The page.
@@ -69,25 +65,7 @@ def models_page(catalog: Catalog, environments: Path) -> str:
             ],
             ["Resources", code(written["resources"])],
             ["Called by", ", ".join(callers.get(model_id, [])) or "no pipeline"],
-            ["Patched in", _patches(environments, model_id) or "no environment"],
             ["File", code(str(file))],
         ]
         parts += [f"## `{model_id}`", facts(rows)]
     return "\n\n".join(parts) + "\n"
-
-
-def _patches(environments: Path, model_id: str) -> str:
-    """The environments that patch the file, with the keys each changes.
-
-    Args:
-        environments: The folder of environments.
-        model_id: The model.
-
-    Returns:
-        `<environment> (<keys>)` per patch, semicolon-separated.
-    """
-    found = []
-    for path in sorted(environments.glob(f"*/{FOLDER}/{model_id}.yaml")):
-        keys = ", ".join(code(k) for k in yaml.safe_load(path.read_text()) or {})
-        found.append(f"{path.parts[-3]} ({keys})")
-    return "; ".join(found)
