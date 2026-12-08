@@ -214,6 +214,7 @@ Apply the matching row. Other 422 messages name the caller's mistake, and anothe
 | A worker container is `OOMKilled` | Ray reserves `resources.memory_gib` and the runner's `memory` but does not enforce them. | Raise the pod's memory limit above the sum of the replicas Ray may place on it plus Ray's overhead, or raise `memory_gib` so Ray places fewer. |
 | The control plane is `OOMKilled` or slow to publish | Its limit is 512 MiB by default, and with EMPAIA it builds the pixelmap from each score grid. | Raise `controlPlane.resources`. |
 | Runs fail in bursts | Worker pods are replaced under running work. | Find the pod event that matches the time. |
+| The Ray head or a worker crashes at start and its log says a thread could not be created | Ray sizes its thread pools to the node's CPUs, not the pod's, and a large node can exceed the cluster's process limit per pod. | The chart caps the pools (`rayThreadEnv` in `templates/_helpers.tpl`). Lower the values there if your nodes are larger. |
 
 ### Fix
 

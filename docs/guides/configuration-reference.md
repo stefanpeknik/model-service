@@ -179,7 +179,7 @@ The chart renders one Serve application per deployed model, from its catalog fil
 
 These have no value. Changing one means editing the template.
 
-- `templates/rayservice.yaml`: Ray 2.58.0; an idle worker pod is removed after 60 s; the head has 0 CPUs for Ray tasks, 4 GiB memory and a fixed `HTTPS_PROXY`; Serve logs JSON without an access log.
+- `templates/rayservice.yaml`: Ray 2.58.0; an idle worker pod is removed after 60 s; the head has 1 CPU and 4 GiB, runs no Ray tasks, and has a fixed `HTTPS_PROXY`; Ray's thread pools are capped on the head and workers (`rayThreadEnv` in `templates/_helpers.tpl`); Serve logs JSON without an access log.
 - `templates/control-plane-deployment.yaml`: readiness `/readyz`, liveness `/healthz`; rolling update, one extra pod, none unavailable.
 - `templates/postgres.yaml`: database name and user `model_service`.
 

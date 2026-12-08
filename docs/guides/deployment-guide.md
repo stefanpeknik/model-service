@@ -160,6 +160,7 @@ A file in `models/` or `pipelines/` holds only the keys that differ on this clus
 
 ## Step 3: Choose Models and Pipelines
 
+The chart values `models` and `pipelines` name what this deployment runs:
 
 ```yaml
 models: ["*"]                    # every catalog/models/*.yaml
@@ -167,6 +168,11 @@ pipelines: [prostate-heatmap]    # or named IDs
 ```
 
 `["*"]` is the default for both. A named ID without a file, or a pipeline whose model is not deployed, fails the render.
+
+Check where each model's weights come from before you pick it:
+
+- `virchow2` and `prov-gigapath` download from Hugging Face. Both are gated: the token's account must have accepted their terms.
+- `prostate-classifier-1` and `episeg-1` download from an MLflow server by `mlflow-artifacts:` URI. Set `MLFLOW_TRACKING_URI` in `modelSettings.env` to a server that holds those artifacts. If yours holds copies under other run IDs, patch the model's `loader` in the environment's `models/` folder.
 
 ---
 
