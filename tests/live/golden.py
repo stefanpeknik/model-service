@@ -16,6 +16,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import zipfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -24,6 +27,8 @@ import numpy as np
 
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from numpy.typing import NDArray
 
 MANIFEST = Path(__file__).with_name("manifest.json")
@@ -202,6 +207,9 @@ def compare_reply(
 def compare_score_grids(actual: Path, expected: Path) -> list[str]:
     """Compare two score grid files with the live tolerances.
 
+    The values are read in chunks: a full-resolution map is larger than RAM
+    once decompressed.
+
     Args:
         actual: The grid a deployment wrote now.
         expected: The reference grid.
@@ -215,16 +223,50 @@ def compare_score_grids(actual: Path, expected: Path) -> list[str]:
             for key in ("level", "level_size", "cell_size", "mpp")
             if not np.array_equal(a[key], e[key])
         ]
-        values, reference = a["values"], e["values"]
-        if values.shape != reference.shape:
-            problems.append(f"values shape {values.shape} != {reference.shape}")
-        elif not np.array_equal(np.isnan(values), np.isnan(reference)):
-            problems.append("unscored cells differ")
-        else:
-            difference = float(np.nanmax(np.abs(values - reference), initial=0.0))
-            if difference > SCORE_ATOL:
-                problems.append(f"values differ by up to {difference:.2e}")
+    with _values(actual) as (shape, chunks), _values(expected) as (reference, ref):
+        if shape != reference:
+            return [*problems, f"values shape {shape} != {reference}"]
+        difference = 0.0
+        for values, expected_values in zip(chunks, ref, strict=True):
+            if not np.array_equal(np.isnan(values), np.isnan(expected_values)):
+                return [*problems, "unscored cells differ"]
+            difference = max(
+                difference,
+                float(np.nanmax(np.abs(values - expected_values), initial=0.0)),
+            )
+    if difference > SCORE_ATOL:
+        problems.append(f"values differ by up to {difference:.2e}")
     return problems
+
+
+@contextmanager
+def _values(
+    path: Path, chunk: int = 1 << 24
+) -> Iterator[tuple[tuple[int, ...], Iterator[NDArray[np.float32]]]]:
+    """Stream a score grid's `values` from its npz without decompressing it whole.
+
+    Args:
+        path: The score grid file.
+        chunk: Values per chunk.
+
+    Yields:
+        The array's shape, and its values in flat chunks.
+    """
+    with zipfile.ZipFile(path) as archive, archive.open("values.npy") as member:
+        header = (
+            np.lib.format.read_array_header_1_0
+            if np.lib.format.read_magic(member) == (1, 0)
+            else np.lib.format.read_array_header_2_0
+        )
+        shape, _, dtype = header(member)
+        total = math.prod(shape)
+
+        def chunks() -> Iterator[NDArray[np.float32]]:
+            for start in range(0, total, chunk):
+                count = min(chunk, total - start)
+                yield np.frombuffer(member.read(count * dtype.itemsize), dtype)
+
+        yield shape, chunks()
 
 
 def compare_embedding_tables(actual: Path, expected: Path) -> list[str]:

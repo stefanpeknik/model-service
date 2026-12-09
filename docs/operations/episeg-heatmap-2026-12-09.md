@@ -75,8 +75,8 @@ references of 2026-12-08.
   therefore cannot run here. This is a platform limit; a region does not help.
 - **Reading a map back.** `np.load` decompresses the whole `values` array:
   17 GiB for 67df0411. `tests/live/golden.py`'s `compare_score_grids` does
-  that, and running it here exhausted the workstation's memory. Nothing in the
-  deployed path reads EPISeg's file today.
+  that, and running it here exhausted the workstation's memory; it now reads
+  `values` in chunks. Nothing in the deployed path reads EPISeg's file today.
 
 ## Not checked live
 
