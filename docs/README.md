@@ -4,6 +4,7 @@
 
 | Read | For |
 | --- | --- |
+| [EPISeg heatmaps, 2026-12-09](operations/episeg-heatmap-2026-12-09.md) | Revision 58: the first whole-slide EPISeg map, 304 s warm, bit-identical twice; the runner no longer runs out of memory |
 | [Add a model](guides/add-a-model.md) | A model file: weights, runtime, what goes in and out |
 | [Add a pipeline](guides/add-a-pipeline.md) | A pipeline file: steps, output and parameters; running it, offering it in EMPAIA |
 | [Write a component](guides/write-a-component.md) | The code for a missing loader, runtime, transform, split, gather or EMPAIA adapter, and its test |

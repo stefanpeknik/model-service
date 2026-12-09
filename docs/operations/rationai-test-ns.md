@@ -124,7 +124,8 @@ shared service's, so changing it needs authorization), wait until
 `executions` has no `queued` or `running` row (`oc exec` into
 `model-service-postgres` and run the query there), then `helm upgrade`. The
 first request to each model rebuilds its TensorRT engine. The CPU worker's
-`TMPDIR` is a 32 GiB `emptyDir`, which holds a run's stitched maps.
+`TMPDIR` is a 32 GiB `emptyDir`, which holds a run's stitched maps: 6 B per
+level pixel, so a full-resolution map (EPISeg) fits only on smaller slides.
 
 ## Routing jobs here
 
