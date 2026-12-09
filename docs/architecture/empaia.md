@@ -56,45 +56,25 @@ Two deployments that share one EMPAIA installation need different `jesTarget` va
 
 ## One Job
 
-```text
-+--------------------------------------------------------------------+
-|                  User (viewer) or EMPAIA (trigger)                 |
-|                         start a job of the app                     |
-+-------------------------------+------------------------------------+
-                                |
-                                v
-+--------------------------------------------------------------------+
-|                    Job Execution Service (JES)                     |
-+-------------------------------+------------------------------------+
-                                | POST /v1/empaia/pipelines/{id}
-                                | (app_api, job_id, access_token)
-                                v
-+--------------------------------------------------------------------+
-|                    Control Plane (/v1/empaia)                      |
-|                                                                    |
-|  +---------------------------+  read configuration, mode,          |
-|  | Submission                |---------------------> App Service   |
-|  | (admit the execution)     |  parameters, inputs                 |
-|  +-------------+-------------+                                     |
-|                | 202, Location /v1/empaia/executions/{execution}   |
-|                |  (JES polls GET .../executions/{execution})       |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | Scheduler Worker          |                                     |
-|  +-------------+-------------+                                     |
-+----------------+---------------------------------------------------+
-                 | run the resolved pipeline
-                 v
-+--------------------------------------------------------------------+
-|  Pipeline Runner: locate the slide, read drawn shapes, report      |
-|  progress (App Service); write the output in the job's workspace   |
-+----------------+---------------------------------------------------+
-                 | result
-                 v
-+--------------------------------------------------------------------+
-|  Control Plane: publish the output to the App Service, then        |
-|  finalize the job                                                  |
-+--------------------------------------------------------------------+
+```mermaid
+sequenceDiagram
+    participant U as User (viewer) or EMPAIA (trigger)
+    participant JES as Job Execution Service (JES)
+    participant CP as Control Plane (/v1/empaia)
+    participant AS as App Service
+    participant PR as Pipeline Runner
+    U->>JES: start a job of the app
+    JES->>CP: POST /v1/empaia/pipelines/{id}<br/>(app_api, job_id, access_token)
+    Note over CP: Submission (admit the execution)
+    CP->>AS: read configuration, mode, parameters, inputs
+    CP-->>JES: 202, Location /v1/empaia/executions/{execution}
+    JES->>CP: polls GET .../executions/{execution}
+    Note over CP: Scheduler Worker
+    CP->>PR: run the resolved pipeline
+    PR->>AS: locate the slide, read drawn shapes, report progress
+    Note over PR: write the output in the job's workspace
+    PR-->>CP: result
+    CP->>AS: publish the output, then finalize the job
 ```
 
 ### Submission

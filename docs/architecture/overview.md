@@ -14,60 +14,43 @@ The diagram below summarizes the control plane outside Ray, the head-node Serve 
 
 Model Service is built on Kubernetes + KubeRay + Ray Serve, with a FastAPI control plane and PostgreSQL beside the Ray cluster:
 
-```text
-          Client Request                          Client Request
-   (pipelines, executions, EMPAIA)            (raw inference on one tile)
-                 |                                       |
-                 v                                       |
-+-----------------------------+     +--------------+     |
-|        Control Plane        |<--->|  PostgreSQL  |     |
-|   (FastAPI, outside Ray)    |     | (executions) |     |
-|  API, catalog, scheduler    |     +--------------+     |
-+--------------+--------------+                          |
-               | POST /pipelines/                        | POST /<model-id>/
-               +---------------------------------------->|
-                                                         v
-+------------------------------------------------------------------+
-|                           Head Node                              |
-|                                                                  |
-|    +--------------+                    +-------------------+     |
-|    |  Controller  |<-------------------|    HTTP Proxy     |     |
-|    | (Autoscaler) |   Update Config    |     (Ingress)     |     |
-|    +------+-------+                    +---------+---------+     |
-|           |                                      |               |
-+-----------+--------------------------------------+---------------+
-            | Manage                               | Route
-            v                                      v
-+------------------------------------------------------------------+
-|                         Worker Nodes                             |
-|                                                                  |
-|  +------------------------------------------------------------+  |
-|  |                Application: pipeline-runner                |  |
-|  |  +----------------------+                                  |  |
-|  |  | Deployment           |                                  |  |
-|  |  | PipelineRunner       |                                  |  |
-|  |  | +--------+ +--------+|                                  |  |
-|  |  | |Replica | |Replica ||                                  |  |
-|  |  | +--------+ +--------+|                                  |  |
-|  |  +----------+-----------+                                  |  |
-|  +-------------|----------------------------------------------+  |
-|                | DeploymentHandle: describe(), infer(tile)       |
-|                v                                                 |
-|  +------------------------------------------------------------+  |
-|  |          Application: <model-id> (one per model)           |  |
-|  |  +----------------------+                                  |  |
-|  |  |   Deployment Model   |                                  |  |
-|  |  | +--------+ +--------+|                                  |  |
-|  |  | |Replica | |Replica ||                                  |  |
-|  |  | +--------+ +--------+|                                  |  |
-|  |  +----------------------+                                  |  |
-|  +------------------------------------------------------------+  |
-|                                                                  |
-|  +------------------------------------------------------------+  |
-|  |          Application: <model-id>                           |  |
-|  |               ...                                          |  |
-|  +------------------------------------------------------------+  |
-+------------------------------------------------------------------+
+```mermaid
+flowchart TD
+    C1["Client Request<br/>(pipelines, executions, EMPAIA)"]
+    C2["Client Request<br/>(raw inference on one tile)"]
+    subgraph outside["Outside Ray"]
+        CP["Control Plane<br/>(FastAPI, outside Ray)<br/>API, catalog, scheduler"]
+        PG[("PostgreSQL<br/>(executions)")]
+    end
+    subgraph ray["Ray cluster"]
+        subgraph head["Head Node"]
+            CTRL["Controller<br/>(Autoscaler)"]
+            PROXY["HTTP Proxy<br/>(Ingress)"]
+        end
+        subgraph workers["Worker Nodes"]
+            subgraph app_pr["Application: pipeline-runner"]
+                subgraph dep_pr["Deployment PipelineRunner"]
+                    PR1[Replica]
+                    PR2[Replica]
+                end
+            end
+            subgraph app_m["Application: #lt;model-id#gt; (one per model)"]
+                subgraph dep_m["Deployment Model"]
+                    M1[Replica]
+                    M2[Replica]
+                end
+            end
+            APP2["Application: #lt;model-id#gt;<br/>..."]
+        end
+    end
+    C1 --> CP
+    CP <--> PG
+    CP -->|"POST /pipelines/"| PROXY
+    C2 -->|"POST /#lt;model-id#gt;/"| PROXY
+    PROXY -->|Update Config| CTRL
+    CTRL -->|Manage| workers
+    PROXY -->|Route| workers
+    dep_pr -->|"DeploymentHandle: describe(), infer(tile)"| app_m
 ```
 
 ## Core Concepts & Hierarchy

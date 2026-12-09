@@ -8,10 +8,13 @@ You need the model in the catalog first, see [Adding New Models](adding-models.m
 
 A pipeline is one YAML file in `catalog/pipelines/`. One value flows through its `steps`, starting as the run's slide, and the value after the last step is written as the output file:
 
-```text
-slide --> tissue_otsu, roi --> tiles --(many tiles)--> model --(many scores)--> stitch --> one score map
-          (limit where       (split)                  (model step)            (gather)
-           tiles are cut)
+```mermaid
+flowchart LR
+    S[slide] --> MK["tissue_otsu, roi<br/>(limit where tiles are cut)"]
+    MK --> T["tiles<br/>(split)"]
+    T -->|many tiles| MO["model<br/>(model step)"]
+    MO -->|many scores| ST["stitch<br/>(gather)"]
+    ST --> O[one score map]
 ```
 
 ## Start With an Existing Implementation

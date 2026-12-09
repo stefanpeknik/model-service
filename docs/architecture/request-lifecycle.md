@@ -8,73 +8,30 @@ It also highlights **where requests queue** and which settings control queueing 
 
 Overview: one ingress can expose multiple model routes, each backed by its own Serve application and deployment policy. The same path carries a raw inference request from a client (`POST /<model-id>/`) and each tile the pipeline runner sends to a model; for the runner, the caller is the runner replica instead of the HTTP Proxy.
 
-```text
-+--------------------------------------------------------------------+
-|                           External Client                          |
-|                                                                    |
-| HTTP Request                                                       |
-+-------------------------------+------------------------------------+
-                                |
-                                v
-+--------------------------------------------------------------------+
-|                  K8s Service (<release>-serve-svc)                 |
-+-------------------------------+------------------------------------+
-                                |
-                                v
-+--------------------------------------------------------------------+
-|                       Head / Worker Nodes                          |
-|                                                                    |
-|  +---------------------------+                                     |
-|  | HTTP Proxy Actor          |                                     |
-|  | (ServeHTTPProxy)          |                                     |
-|  +-------------+-------------+                                     |
-|                | create DeploymentHandle                           |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | Deployment Handle         |                                     |
-|  | (client-side queue)       |                                     |
-|  +-------------+-------------+                                     |
-|                | enqueue / backpressure                            |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | Serve Router              |                                     |
-|  | (replica selection)       |                                     |
-|  +-------------+-------------+                                     |
-|                | PushTask RPC                                      |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | Replica Actor             |                                     |
-|  | (deployment instance)     |                                     |
-|  +-------------+-------------+                                     |
-|                | execute                                           |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | Ray Worker Process        |                                     |
-|  +-------------+-------------+                                     |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | Model Host                |                                     |
-|  | (pre, batch, runtime,     |                                     |
-|  |  post)                    |                                     |
-|  +-------------+-------------+                                     |
-|                | result                                            |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | Plasma Object Store       |  <- large payloads (optional)       |
-|  +-------------+-------------+                                     |
-|                | ObjectRef / inline                                |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | HTTP Proxy Actor          |                                     |
-|  +-------------+-------------+                                     |
-|                | HTTP Response                                     |
-+----------------+---------------------------------------------------+
-                 |
-                 v
-+--------------------------------------------------------------------+
-|                           External Client                          |
-|                         200 OK Response                            |
-+--------------------------------------------------------------------+
+```mermaid
+flowchart TD
+    C1["External Client<br/>HTTP Request"]
+    SVC["K8s Service<br/>(#lt;release#gt;-serve-svc)"]
+    subgraph nodes["Head / Worker Nodes"]
+        PX1["HTTP Proxy Actor<br/>(ServeHTTPProxy)"]
+        DH["Deployment Handle<br/>(client-side queue)"]
+        RT["Serve Router<br/>(replica selection)"]
+        RA["Replica Actor<br/>(deployment instance)"]
+        WP[Ray Worker Process]
+        MH["Model Host<br/>(pre, batch, runtime, post)"]
+        PL["Plasma Object Store<br/>(large payloads, optional)"]
+        PX2[HTTP Proxy Actor]
+    end
+    C2["External Client<br/>200 OK Response"]
+    C1 --> SVC --> PX1
+    PX1 -->|create DeploymentHandle| DH
+    DH -->|enqueue / backpressure| RT
+    RT -->|PushTask RPC| RA
+    RA -->|execute| WP
+    WP --> MH
+    MH -->|result| PL
+    PL -->|"ObjectRef / inline"| PX2
+    PX2 -->|HTTP Response| C2
 ```
 
 ## Step-by-Step Breakdown
@@ -148,60 +105,28 @@ A pipeline run enters through the control plane, not through a model's route. Th
 - **Synchronous run** (`POST /v1/pipelines/{id}/run`): the control plane dispatches it at once and answers with the result. Nothing is stored or retried, and a disconnect cancels it.
 - **Scheduled run** (`POST /v1/pipelines/{id}/schedule`): the control plane stores it as an execution in PostgreSQL, and the scheduler runs it in attempts. An [EMPAIA job](empaia.md) is a scheduled run that arrives on another route.
 
-```text
-+--------------------------------------------------------------------+
-|                           External Client                          |
-|                                                                    |
-| POST /v1/pipelines/{id}/run or /schedule                           |
-+-------------------------------+------------------------------------+
-                                |
-                                v
-+--------------------------------------------------------------------+
-|                    Control Plane (outside Ray)                     |
-|                                                                    |
-|  +---------------------------+        +------------------------+   |
-|  | Admission                 |        | PostgreSQL             |   |
-|  | (resolve pipeline, check  |------->| (executions, leases)   |   |
-|  |  inputs and deadline)     | store  +-----------+------------+   |
-|  +-------------+-------------+                    |                |
-|                | synchronous                      | claim          |
-|                |                                  v                |
-|                |                      +------------------------+   |
-|                |                      | Scheduler Worker       |   |
-|                |                      | (attempts, retries)    |   |
-|                |                      +-----------+------------+   |
-|                |                                  |                |
-+----------------+----------------------------------+----------------+
-                 | GET /pipelines/ready, POST /pipelines/
-                 v
-+--------------------------------------------------------------------+
-|                     Ray Serve (Worker Nodes)                       |
-|                                                                    |
-|  +---------------------------+                                     |
-|  | Pipeline Runner Replica   |                                     |
-|  | (rebuild pipeline, open   |                                     |
-|  |  inputs, cut tiles)       |                                     |
-|  +-------------+-------------+                                     |
-|                | describe(), then infer(tile) per tile             |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | Model Replicas            |  <- model-call path above           |
-|  +-------------+-------------+                                     |
-|                | scores, embeddings                                |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | Pipeline Runner Replica   |                                     |
-|  | (gather, write output)    |                                     |
-|  +-------------+-------------+                                     |
-|                | result                                            |
-+----------------+---------------------------------------------------+
-                 |
-                 v
-+--------------------------------------------------------------------+
-|                    Control Plane                                   |
-|  synchronous: 200 with the result                                  |
-|  scheduled:   store result, provider delivers the output           |
-+--------------------------------------------------------------------+
+```mermaid
+flowchart TD
+    C["External Client<br/>POST /v1/pipelines/{id}/run or /schedule"]
+    subgraph cp["Control Plane (outside Ray)"]
+        A["Admission<br/>(resolve pipeline, check<br/>inputs and deadline)"]
+        PG[("PostgreSQL<br/>(executions, leases)")]
+        SW["Scheduler Worker<br/>(attempts, retries)"]
+    end
+    subgraph serve["Ray Serve (Worker Nodes)"]
+        R1["Pipeline Runner Replica<br/>(rebuild pipeline, open<br/>inputs, cut tiles)"]
+        MR["Model Replicas<br/>(model-call path above)"]
+        R2["Pipeline Runner Replica<br/>(gather, write output)"]
+    end
+    OUT["Control Plane<br/>synchronous: 200 with the result<br/>scheduled: store result, provider delivers the output"]
+    C --> A
+    A -->|store| PG
+    PG -->|claim| SW
+    A -->|"synchronous<br/>GET /pipelines/ready, POST /pipelines/"| R1
+    SW -->|"GET /pipelines/ready, POST /pipelines/"| R1
+    R1 -->|"describe(), then infer(tile) per tile"| MR
+    MR -->|scores, embeddings| R2
+    R2 -->|result| OUT
 ```
 
 ### 1. Admission (Control Plane)
@@ -224,12 +149,16 @@ Every attempt sends the stored document, whatever the catalog holds by then.
 
 An execution moves through these statuses:
 
-```text
-queued --claim--> running --output delivered--> succeeded
-  ^                  |
-  +--requeue/retry---+--final failure, attempts used up--> failed
-queued or running --deadline passed--> failed
-queued or running --cancel-----------> cancelled
+```mermaid
+stateDiagram-v2
+    queued --> running: claim
+    running --> succeeded: output delivered
+    running --> queued: requeue/retry
+    running --> failed: final failure, attempts used up
+    queued --> failed: deadline passed
+    running --> failed: deadline passed
+    queued --> cancelled: cancel
+    running --> cancelled: cancel
 ```
 
 A run past its deadline fails with `execution_deadline_exceeded`. A cancelled run's attempt can no longer settle.

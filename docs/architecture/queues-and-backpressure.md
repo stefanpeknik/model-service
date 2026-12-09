@@ -11,12 +11,13 @@ There are two main places a model request can wait:
 
 A scheduled pipeline run waits in three more places before its tiles reach those two, from the outside in:
 
-```text
-+------------------+    +------------------+    +------------------+    +------------------+
-| Scheduler queue  |--->| Pipeline runner  |--->| Tiles in flight  |--->| Model's handle   |
-| (executions in   |    | queue (runs)     |    | (inside one run) |    | queue + replica  |
-|  PostgreSQL)     |    |                  |    |                  |    | (sections 1, 2)  |
-+------------------+    +------------------+    +------------------+    +------------------+
+```mermaid
+flowchart LR
+    SQ["Scheduler queue<br/>(executions in PostgreSQL)"]
+    RQ["Pipeline runner queue<br/>(runs)"]
+    TF["Tiles in flight<br/>(inside one run)"]
+    MQ["Model's handle queue + replica<br/>(sections 1, 2)"]
+    SQ --> RQ --> TF --> MQ
 ```
 
 A synchronous run skips the scheduler queue. A raw inference request enters at the model's handle queue.
