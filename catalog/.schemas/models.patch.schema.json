@@ -735,6 +735,20 @@
       "title": "resize (transform)",
       "type": "object"
     },
+    "transform_score_map": {
+      "additionalProperties": false,
+      "description": "Gives a segmenter's per-pixel scores the channel axis of a score map.",
+      "properties": {
+        "use": {
+          "const": "score_map",
+          "description": "The transform `score_map`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "title": "score_map (transform)",
+      "type": "object"
+    },
     "transform_sigmoid": {
       "additionalProperties": false,
       "description": "Maps each logit to a probability on its own.",
@@ -818,6 +832,9 @@
             "$ref": "#/$defs/transform_resize"
           },
           {
+            "$ref": "#/$defs/transform_score_map"
+          },
+          {
             "$ref": "#/$defs/transform_sigmoid"
           },
           {
@@ -850,6 +867,9 @@
           },
           {
             "$ref": "#/$defs/transform_resize"
+          },
+          {
+            "$ref": "#/$defs/transform_score_map"
           },
           {
             "$ref": "#/$defs/transform_sigmoid"

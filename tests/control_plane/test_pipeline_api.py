@@ -113,7 +113,7 @@ async def test_pipelines_list_inputs_outputs_parameters_and_models() -> None:
         "outputs": {
             "heatmap": {
                 "format": "score_grid",
-                "media_type": "application/vnd.rationai.score-grid+npz; version=1",
+                "media_type": "application/vnd.rationai.score-grid+npz; version=2",
             }
         },
         "models": ["prostate-classifier-1"],

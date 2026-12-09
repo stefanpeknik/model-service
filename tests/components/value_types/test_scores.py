@@ -19,10 +19,9 @@ if TYPE_CHECKING:
 
 
 def write_layout(path: Path) -> Path:
-    """An npz with the keys and dtypes of score_grid v1."""
+    """An npz with the keys and dtypes of score_grid v2."""
     arrays: dict[str, ArrayLike] = {
-        "values": np.array([[[0.25, 1.0], [0.0, 0.5]]], np.float32),
-        "scored": np.array([[True, True], [False, True]]),
+        "values": np.array([[[0.25, 1.0], [np.nan, 0.5]]], np.float32),
         "level": np.int64(1),
         "level_size": np.array([300, 200], np.int64),
         "cell_size": np.float64(128.0),
@@ -67,12 +66,12 @@ def test_what_write_writes_reads_back_unchanged(tmp_path: Path) -> None:
 
 def test_a_reader_refuses_a_version_it_does_not_know(tmp_path: Path) -> None:
     path = write_layout(tmp_path / "grid.npz")
-    newer = score_grid.FORMAT.media_type.replace("version=1", "version=2")
+    newer = score_grid.FORMAT.media_type.replace("version=2", "version=3")
 
     assert score_grid.FORMAT.media_type == (
-        "application/vnd.rationai.score-grid+npz; version=1"
+        "application/vnd.rationai.score-grid+npz; version=2"
     )
-    with pytest.raises(score_grid.UnsupportedFormat, match="version=2"):
+    with pytest.raises(score_grid.UnsupportedFormat, match="version=3"):
         score_grid.read(path, media_type=newer)
 
 
@@ -84,14 +83,14 @@ LEVEL_1 = Placement(1, 0, 0, 300, 200, 2.0, (300, 200), (0.52, 0.51))
 def test_scores_are_written_as_a_score_grid(tmp_path: Path) -> None:
     values = np.arange(2 * 3 * 4, dtype=np.float32).reshape(2, 3, 4) / 24
     scored = np.array([[1, 1, 0, 0], [1, 0, 0, 1], [0, 0, 0, 0]], bool)
-    # A cell no tile scored is NaN in the map and 0, unscored, in the file.
+    # A cell no tile scored is NaN in the map and in the file.
     item = Items.one(np.where(scored, values, np.nan), replace(LEVEL_1, scale=1 / 80))
     path = tmp_path / "map.npz"
 
     score_grid.write_item(path, item)
 
     grid = score_grid.read(path)
-    np.testing.assert_array_equal(grid.values, np.where(scored, values, 0))
+    np.testing.assert_array_equal(grid.values, np.where(scored, values, np.nan))
     np.testing.assert_array_equal(grid.scored, scored)
     assert (grid.level, grid.level_size, grid.cell_size, grid.mpp) == (
         1,
@@ -101,7 +100,7 @@ def test_scores_are_written_as_a_score_grid(tmp_path: Path) -> None:
     )
 
 
-def test_scores_without_a_scored_mask_count_every_cell_and_take_the_cell_size_from_the_scale(
+def test_scores_without_nan_count_every_cell_and_take_the_cell_size_from_the_scale(
     tmp_path: Path,
 ) -> None:
     item = Items.one(

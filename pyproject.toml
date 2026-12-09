@@ -90,6 +90,8 @@ conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]
 [tool.uv.sources]
 # Our fork of the EMPAIA SDK; it fetches EMPAIA-Models as a git submodule from gitlab.com/empaia.
 rationai-empaia = { git = "ssh://git@gitlab.ics.muni.cz/524810/empaia.git", rev = "3a4f15b755f7259de8cc06e205fd505adca791cb" }
+# Our fork of ratiopath, until a release has `uncovered_as_nan`.
+ratiopath = { git = "https://github.com/stefanpeknik/ratiopath.git", rev = "65f87c5e74511f97a08c6eefa9a91646ede3d212" }
 # PyPI only has a download stub for this package.
 tensorrt-cu12-libs = { index = "nvidia" }
 # PyPI's Linux torch is the CUDA build; the CPU one is a fraction of its size.

@@ -928,6 +928,23 @@
       "title": "roi (transform)",
       "type": "object"
     },
+    "transform_score_map": {
+      "additionalProperties": false,
+      "description": "Gives a segmenter's per-pixel scores the channel axis of a score map.",
+      "properties": {
+        "use": {
+          "const": "score_map",
+          "description": "The transform `score_map`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "required": [
+        "use"
+      ],
+      "title": "score_map (transform)",
+      "type": "object"
+    },
     "transform_score_threshold": {
       "additionalProperties": false,
       "description": "Turns a stitched score map into a limit on where the steps after it work.",
@@ -1048,6 +1065,7 @@
                 "read_level": "#/$defs/transform_read_level",
                 "resize": "#/$defs/transform_resize",
                 "roi": "#/$defs/transform_roi",
+                "score_map": "#/$defs/transform_score_map",
                 "score_threshold": "#/$defs/transform_score_threshold",
                 "sigmoid": "#/$defs/transform_sigmoid",
                 "softmax": "#/$defs/transform_softmax",
@@ -1085,6 +1103,9 @@
               },
               {
                 "$ref": "#/$defs/transform_roi"
+              },
+              {
+                "$ref": "#/$defs/transform_score_map"
               },
               {
                 "$ref": "#/$defs/transform_score_threshold"

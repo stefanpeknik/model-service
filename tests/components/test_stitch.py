@@ -268,5 +268,4 @@ def test_a_stitch_with_no_tiles_gives_an_unscored_map(
 
     grid = score_grid.read(path)
     assert grid.values.shape == (1, 32, 32)
-    assert not grid.scored.any()
-    assert grid.values.max() == 0.0
+    assert np.isnan(grid.values).all()

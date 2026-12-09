@@ -66,22 +66,22 @@ converters write it from the annotations a user drew.
 
 ## `score_grid`
 
-- **Media type:** `application/vnd.rationai.score-grid+npz; version=1`
+- **Media type:** `application/vnd.rationai.score-grid+npz; version=2`
 - **File suffix:** `.npz`
 - **Value type:** `scores`
 - **Made by:** [`stitch`](components.md#stitch-gather)
 - **Published to EMPAIA by:** [`continuous_pixelmap`](components.md#continuous_pixelmap-publisher) as `continuous_pixelmap`
 - **Code:** [`src/components/value_types/scores.py`](../../src/components/value_types/scores.py)
 
-`score_grid` v1: scores, one per cell of a grid laid over a slide level.
+`score_grid` v2: scores, one per cell of a grid laid over a slide level.
 
-Media type `application/vnd.rationai.score-grid+npz; version=1`. A NumPy
+Media type `application/vnd.rationai.score-grid+npz; version=2`. A NumPy
 `.npz` archive holding what the model produced, at the resolution it produced
 it:
 
-- `values`: float32 scores in 0..1, shaped (channels, rows, columns);
-- `scored`: bool (rows, columns), whether any tile covered the cell, so a
-  cell the model gave 0 differs from one it never scored;
+- `values`: float32 scores in 0..1, shaped (channels, rows, columns); NaN in
+  the cells no tile covered, so a cell the model gave 0 differs from one it
+  never scored;
 - `level`: int64, the slide level the scores were computed at;
 - `level_size`: int64 (2,), that level's width and height in pixels;
 - `cell_size`: float64, pixels of that level one cell covers along each axis;

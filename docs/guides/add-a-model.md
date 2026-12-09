@@ -54,11 +54,11 @@ resources: {gpus: 1, cpus: 4, memory_gib: 12}
   map per tile (`[1, 1, 1]` is one score), or `{type: embedding, summaries:
   [...], shape: [summaries, dim]}` for an encoder. Every tile's output must
   have exactly that shape and be float32: `post: [{use: class_scores}]` gives
-  a classifier's `(classes,)` the shape `(classes, 1, 1)`, and `post: [{use:
-  one_summary}]` gives an encoder's one vector the shape `(1, dim)`. Its
-  resolution is not declared: a
-  pipeline computes it as the input's `mpp` times the input size over the
-  output size. Declare `range` whenever you know it. A model that returns
+  a classifier's `(classes,)` the shape `(classes, 1, 1)`, `post: [{use:
+  score_map}]` gives a segmenter's `(height, width)` the shape `(1, height,
+  width)`, and `post: [{use: one_summary}]` gives an encoder's one vector the
+  shape `(1, dim)`. Its resolution is not declared: a pipeline computes it as
+  the input's `mpp` times the input size over the output size. Declare `range` whenever you know it. A model that returns
   logits instead of probabilities then fails on its first tile, instead of
   drawing a heatmap that looks fine and means nothing.
 - `pre` and `post` are transforms run on each tile before and after the runtime,

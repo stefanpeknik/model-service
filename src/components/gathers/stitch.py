@@ -18,6 +18,7 @@ from components import Gather, Items, Problem, Value
 
 if TYPE_CHECKING:
     from ratiopath.masks.mask_builders import MaskBuilder
+    from ratiopath.masks.mask_builders.aggregation import MeanAggregatorResults
 
     from components import Grid, Producer
 
@@ -39,7 +40,7 @@ class Stitch(Gather):
     gives: ClassVar[Value] = Value(
         type="scores", dtype="float32", shape=("c", None, None), count="one"
     )
-    _mask: MaskBuilder[np.float32, dict[str, np.ndarray]] | None = None
+    _mask: MaskBuilder[np.float32, MeanAggregatorResults[np.float32]] | None = None
 
     def check(self, incoming: Value, producer: Producer | None) -> Problem | None:
         """Refuse scores of unknown shape: the map is sized from it.
@@ -84,6 +85,7 @@ class Stitch(Gather):
             stride=(grid.stride[1], grid.stride[0]),
             n_channels=channels,
             storage="memmap",
+            uncovered_as_nan=True,
         )
 
     def add(self, items: Items) -> None:
@@ -108,14 +110,11 @@ class Stitch(Gather):
             its cells.
         """
         assert self._mask is not None
-        finalized = self._mask.finalize()
-        values = finalized["mask"]
-        counts = np.asarray(finalized["overlap_counter"])
+        values = self._mask.finalize()["mask"]
         # The map covers the padded span, so a cell is span / cells level
         # pixels along each axis.
         scale_y, scale_x = self._mask.span / np.asarray(values.shape[1:])
         cell = float(min(scale_x, scale_y))
-        np.copyto(values, np.nan, where=counts.reshape(values.shape[1:]) == 0)
         return Items.one(values, replace(self._grid.source, scale=1 / cell))
 
     def release(self) -> None:

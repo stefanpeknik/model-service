@@ -127,7 +127,6 @@ def decode(path: Path, media_type: str) -> dict[str, np.ndarray]:
         return {
             "media_type": np.array(media_type),
             "values": grid.values,
-            "scored": grid.scored,
             "level": np.array(grid.level),
             "level_size": np.array(grid.level_size),
             "cell_size": np.array(grid.cell_size),

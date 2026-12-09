@@ -20,8 +20,8 @@ def test_a_stored_media_type_names_its_value_type() -> None:
     assert of_media_type("application/vnd.rationai.value+json;version=1") is get(
         "value"
     )
-    assert of_media_type("application/vnd.rationai.score-grid+npz; version=1") is get(
+    assert of_media_type("application/vnd.rationai.score-grid+npz; version=2") is get(
         "scores"
     )
-    assert of_media_type("application/vnd.rationai.score-grid+npz; version=2") is None
+    assert of_media_type("application/vnd.rationai.score-grid+npz; version=3") is None
     assert of_media_type("image/tiff") is None

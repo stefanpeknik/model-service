@@ -215,12 +215,13 @@ def compare_score_grids(actual: Path, expected: Path) -> list[str]:
             for key in ("level", "level_size", "cell_size", "mpp")
             if not np.array_equal(a[key], e[key])
         ]
-        if not np.array_equal(a["scored"], e["scored"]):
-            problems.append("scored mask differs")
-        if a["values"].shape != e["values"].shape:
-            problems.append(f"values shape {a['values'].shape} != {e['values'].shape}")
+        values, reference = a["values"], e["values"]
+        if values.shape != reference.shape:
+            problems.append(f"values shape {values.shape} != {reference.shape}")
+        elif not np.array_equal(np.isnan(values), np.isnan(reference)):
+            problems.append("unscored cells differ")
         else:
-            difference = float(np.max(np.abs(a["values"] - e["values"]), initial=0.0))
+            difference = float(np.nanmax(np.abs(values - reference), initial=0.0))
             if difference > SCORE_ATOL:
                 problems.append(f"values differ by up to {difference:.2e}")
     return problems

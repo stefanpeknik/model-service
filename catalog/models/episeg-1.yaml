@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../.schemas/models.schema.json
 # EPISeg: an epithelium score in [0, 1] per pixel of a 1024 px tile at 0.468 mpp.
-# The ONNX graph takes uint8 RGB tiles (N, 3, 1024, 1024) and normalises inside.
+# The ONNX graph takes uint8 RGB tiles (N, 3, 1024, 1024), normalises inside and
+# returns (N, 1024, 1024); `score_map` gives each map its one channel.
 loader: {use: mlflow, uri: "mlflow-artifacts:/10/39f821ed5b964c71a603cc6db196f9fd/artifacts/checkpoints/epoch=19-step=32020/model.onnx/model.onnx", sha256: a9925ba1deef9154072115dc30a4856a18923b6b511827e9af1dee4a090291fa}
 # The original class ran its session on ONNX Runtime's defaults by passing its
 # options under a keyword ONNX Runtime ignores; this file applies them,
@@ -11,6 +12,7 @@ runtime:
   workspace_gib: 6
   optimization_level: 3
   threads: 4
+post: [{use: score_map}]
 input: {type: image, shape: [3, 1024, 1024], mpp: 0.468}
 output: {type: scores, shape: [1, 1024, 1024], range: [0, 1]}
 batching: {max_size: 8, wait_s: 0.1}

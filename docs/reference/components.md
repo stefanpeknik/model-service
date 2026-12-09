@@ -324,6 +324,21 @@ nothing valid.
 | --- | --- | --- | --- |
 | `required` | boolean | `false` | Whether a run must give regions of interest, as a `regions` file. Without them, an optional `roi` narrows nothing. |
 
+### `score_map` (transform)
+
+Gives a segmenter's per-pixel scores the channel axis of a score map.
+
+`post: [{use: score_map}]` turns `(height, width)` per item into `(1,
+height, width)`: one channel, as `stitch` places it, e.g. EPISeg's
+epithelium score.
+
+- **Usable in:** model `pre:`, model `post:`, pipeline `steps:`
+- **Example:** `{use: score_map}`
+- **Takes:** `float32[h,w]`
+- **Gives:** `scores float32[1,h,w]`
+- **Used in:** [`episeg-1`](models.md#episeg-1)
+- **Code:** [`src/components/transforms/score_map.py`](../../src/components/transforms/score_map.py)
+
 ### `score_threshold` (item transform)
 
 Turns a stitched score map into a limit on where the steps after it work.

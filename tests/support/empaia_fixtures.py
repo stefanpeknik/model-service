@@ -70,7 +70,6 @@ def write_score_grid(path: Path) -> Path:
         path,
         score_grid.ScoreGrid(
             values=np.full((1, rows, columns), 0.5, dtype=np.float32),
-            scored=np.ones((rows, columns), dtype=bool),
             level=0,
             level_size=(width, height),
             cell_size=64.0,

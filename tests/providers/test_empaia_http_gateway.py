@@ -435,14 +435,13 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
                 return web.Response(status=204)
             raise AssertionError((request.method, request.path))
 
-        values = np.zeros((1, 4, 6), dtype=np.float32)
-        scored = np.zeros((4, 6), dtype=bool)
-        values[0, 1, 2], scored[1, 2] = 0.75, True
+        values = np.full((1, 4, 6), np.nan, dtype=np.float32)
+        values[0, 1, 2] = 0.75
         with TemporaryDirectory() as directory:
             path = Path(directory) / "heatmap.npz"
             write_score_grid(
                 path,
-                ScoreGrid(values, scored, 0, (384, 256), 64.0, (0.25, 0.25)),
+                ScoreGrid(values, 0, (384, 256), 64.0, (0.25, 0.25)),
             )
             gateway = HttpEmpaiaGateway(
                 await self.appservice(handle),

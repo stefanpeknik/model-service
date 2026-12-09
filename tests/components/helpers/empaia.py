@@ -166,7 +166,6 @@ def _score_grid(path: Path) -> None:
         path,
         score_grid.ScoreGrid(
             values=np.full((1, cells, cells), 0.5, dtype=np.float32),
-            scored=np.ones((cells, cells), dtype=bool),
             level=0,
             level_size=(SLIDE_SIZE, SLIDE_SIZE),
             cell_size=SLIDE_SIZE / cells,

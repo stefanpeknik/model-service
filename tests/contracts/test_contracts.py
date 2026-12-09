@@ -117,7 +117,7 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(RunnerErrorCode.UNAVAILABLE, "pipeline_runner_unavailable")
         self.assertEqual(
             score_grid.FORMAT.media_type,
-            "application/vnd.rationai.score-grid+npz; version=1",
+            "application/vnd.rationai.score-grid+npz; version=2",
         )
         self.assertEqual(
             embedding_table.FORMAT.media_type,

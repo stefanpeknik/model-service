@@ -1,12 +1,12 @@
-"""`score_grid` v1: scores, one per cell of a grid laid over a slide level.
+"""`score_grid` v2: scores, one per cell of a grid laid over a slide level.
 
-Media type `application/vnd.rationai.score-grid+npz; version=1`. A NumPy
+Media type `application/vnd.rationai.score-grid+npz; version=2`. A NumPy
 `.npz` archive holding what the model produced, at the resolution it produced
 it:
 
-- `values`: float32 scores in 0..1, shaped (channels, rows, columns);
-- `scored`: bool (rows, columns), whether any tile covered the cell, so a
-  cell the model gave 0 differs from one it never scored;
+- `values`: float32 scores in 0..1, shaped (channels, rows, columns); NaN in
+  the cells no tile covered, so a cell the model gave 0 differs from one it
+  never scored;
 - `level`: int64, the slide level the scores were computed at;
 - `level_size`: int64 (2,), that level's width and height in pixels;
 - `cell_size`: float64, pixels of that level one cell covers along each axis;
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 
 FORMAT = Format(
     name="score_grid",
-    version=1,
+    version=2,
     extension="npz",
     type_name="score-grid",
     container="npz",
@@ -64,8 +64,8 @@ class ScoreGrid:
     """A score grid, as described in the module docstring.
 
     Attributes:
-        values: float32 scores in 0..1, shaped (channels, rows, columns).
-        scored: bool (rows, columns), whether any tile covered the cell.
+        values: float32 scores in 0..1, shaped (channels, rows, columns), NaN
+            where no tile covered the cell.
         level: The slide level the scores were computed at.
         level_size: That level's width and height in pixels.
         cell_size: Pixels of that level one cell covers along each axis.
@@ -73,11 +73,15 @@ class ScoreGrid:
     """
 
     values: NDArray[np.float32]
-    scored: NDArray[np.bool_]
     level: int
     level_size: tuple[int, int]
     cell_size: float
     mpp: tuple[float, float]
+
+    @property
+    def scored(self) -> NDArray[np.bool_]:
+        """Bool (rows, columns): whether any tile covered the cell."""
+        return ~np.isnan(self.values).all(axis=0)
 
 
 def write(path: Path, grid: ScoreGrid) -> None:
@@ -92,7 +96,6 @@ def write(path: Path, grid: ScoreGrid) -> None:
         np.savez_compressed(
             file,
             values=grid.values,
-            scored=grid.scored,
             level=np.int64(grid.level),
             level_size=np.asarray(grid.level_size, dtype=np.int64),
             cell_size=np.float64(grid.cell_size),
@@ -119,7 +122,6 @@ def read(path: Path, media_type: str = FORMAT.media_type) -> ScoreGrid:
         mpp_x, mpp_y = (float(value) for value in stored["mpp"])
         return ScoreGrid(
             values=stored["values"],
-            scored=stored["scored"],
             level=int(stored["level"]),
             level_size=(width, height),
             cell_size=float(stored["cell_size"]),
@@ -131,25 +133,18 @@ def write_item(path: Path, item: Items) -> None:
     """Write a score map as a `score_grid` file.
 
     The map's geometry comes from its placement: the level, its size and
-    resolution, and the cell size as the placement's scale inverted. A NaN
-    cell, one no tile scored, is stored as 0 and unscored.
+    resolution, and the cell size as the placement's scale inverted. Cells no tile
+    scored stay NaN in the file.
 
     Args:
         path: The file to write.
         item: One score map `(channels, rows, columns)`.
     """
     (values,), (placement,) = item.values, item.placements
-    values = np.asarray(values, dtype=np.float32)
-    unscored = np.isnan(values).all(axis=0)
-    # In place: the map is written once and released, and may be larger than RAM.
-    # A map with every cell scored may be a read-only model reply; leave it be.
-    if unscored.any():
-        np.copyto(values, 0, where=unscored)
     write(
         path,
         ScoreGrid(
-            values=values,
-            scored=~unscored,
+            values=np.asarray(values, dtype=np.float32),
             level=placement.level,
             level_size=placement.level_size,
             cell_size=1 / placement.scale,
@@ -161,8 +156,7 @@ def write_item(path: Path, item: Items) -> None:
 VALUE_TYPE = ValueType(
     description=(
         "Float score maps, shaped (channels, height, width); a gathered map "
-        "is NaN in the cells no tile covered, and its file stores them as 0 "
-        "with a `scored` mask."
+        "is NaN in the cells no tile covered, and its file keeps them NaN."
     ),
     format=FORMAT,
     writer=write_item,

@@ -57,11 +57,10 @@ class PyramidGateway(StrictGateway):
         self.posted.append((name, body))
 
 
-def grid(values: np.ndarray, scored: np.ndarray) -> score_grid.ScoreGrid:
+def grid(values: np.ndarray) -> score_grid.ScoreGrid:
     # 64 px per score at level 0: 4 px at level 4, 2 px at level 5.
     return score_grid.ScoreGrid(
         values=values,
-        scored=scored,
         level=0,
         level_size=(384, 256),
         cell_size=64.0,
@@ -118,14 +117,13 @@ class ContinuousPixelmapTests(unittest.IsolatedAsyncioTestCase):
     async def test_scores_are_published_exactly_from_the_coarsest_level_keeping_four_pixels_per_score(
         self,
     ) -> None:
-        values = np.zeros((1, 4, 6), dtype=np.float32)
-        scored = np.zeros((4, 6), dtype=bool)
-        values[0, 1, 2], scored[1, 2] = 0.75, True
-        values[0, 3, 5], scored[3, 5] = 0.25, True
+        values = np.full((1, 4, 6), np.nan, dtype=np.float32)
+        values[0, 1, 2] = 0.75
+        values[0, 3, 5] = 0.25
         gateway = PyramidGateway()
         with TemporaryDirectory() as directory:
             path = Path(directory) / "heatmap.npz"
-            score_grid.write(path, grid(values, scored))
+            score_grid.write(path, grid(values))
             await publish_grid(path, gateway)
 
         [(name, slide_id, tile_sets)] = gateway.published
@@ -140,8 +138,8 @@ class ContinuousPixelmapTests(unittest.IsolatedAsyncioTestCase):
         assert float(data.max()) == 0.75
 
     async def test_grids_it_cannot_publish_are_invalid_before_any_write(self) -> None:
-        nothing_scored = grid(np.zeros((1, 4, 6), np.float32), np.zeros((4, 6), bool))
-        two_channels = grid(np.zeros((2, 4, 6), np.float32), np.ones((4, 6), bool))
+        nothing_scored = grid(np.full((1, 4, 6), np.nan, np.float32))
+        two_channels = grid(np.zeros((2, 4, 6), np.float32))
         with TemporaryDirectory() as directory:
             root = Path(directory)
             score_grid.write(root / "nothing.npz", nothing_scored)

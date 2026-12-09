@@ -23,7 +23,7 @@ Each file in `catalog/models/` is one trained model behind the generic host. The
 - **Weights:** `{use: mlflow, uri: 'mlflow-artifacts:/10/39f821ed5b964c71a603cc6db196f9fd/artifacts/checkpoints/epoch=19-step=32020/model.onnx/model.onnx', sha256: a9925ba1deef9154072115dc30a4856a18923b6b511827e9af1dee4a090291fa}`
 - **Runtime:** `{use: onnx, tensorrt: true, workspace_gib: 6, optimization_level: 3, threads: 4}`
 - **Pre:** none
-- **Post:** none
+- **Post:** `{use: score_map}`
 - **Input:** `{type: image, shape: [3, 1024, 1024], mpp: 0.468}`
 - **Takes:** `image uint8[3,1024,1024] at 0.468 mpp`
 - **Gives:** `scores float32[1,1024,1024] at 0.468 mpp`

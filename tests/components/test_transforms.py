@@ -17,6 +17,7 @@ from components.transforms.class_scores import ClassScores
 from components.transforms.normalize import Normalize
 from components.transforms.one_summary import OneSummary
 from components.transforms.resize import Resize
+from components.transforms.score_map import ScoreMap
 from components.transforms.sigmoid import Sigmoid
 from components.transforms.softmax import Softmax
 from tests.components.helpers import run_component
@@ -82,6 +83,14 @@ def test_one_summary_gives_each_vector_a_summaries_axis() -> None:
     out = run_component(OneSummary, vectors)
 
     np.testing.assert_array_equal(out, vectors[:, np.newaxis])
+
+
+def test_score_map_gives_each_map_one_channel() -> None:
+    maps = np.arange(8, dtype=np.float32).reshape(2, 2, 2)
+
+    out = run_component(ScoreMap, maps)
+
+    np.testing.assert_array_equal(out, maps[:, np.newaxis])
 
 
 def test_sigmoid_maps_each_logit_on_its_own() -> None:

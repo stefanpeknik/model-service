@@ -813,6 +813,23 @@
       "title": "resize (transform)",
       "type": "object"
     },
+    "transform_score_map": {
+      "additionalProperties": false,
+      "description": "Gives a segmenter's per-pixel scores the channel axis of a score map.",
+      "properties": {
+        "use": {
+          "const": "score_map",
+          "description": "The transform `score_map`.",
+          "title": "Use",
+          "type": "string"
+        }
+      },
+      "required": [
+        "use"
+      ],
+      "title": "score_map (transform)",
+      "type": "object"
+    },
     "transform_sigmoid": {
       "additionalProperties": false,
       "description": "Maps each logit to a probability on its own.",
@@ -905,6 +922,7 @@
             "normalize": "#/$defs/transform_normalize",
             "one_summary": "#/$defs/transform_one_summary",
             "resize": "#/$defs/transform_resize",
+            "score_map": "#/$defs/transform_score_map",
             "sigmoid": "#/$defs/transform_sigmoid",
             "softmax": "#/$defs/transform_softmax"
           },
@@ -928,6 +946,9 @@
           },
           {
             "$ref": "#/$defs/transform_resize"
+          },
+          {
+            "$ref": "#/$defs/transform_score_map"
           },
           {
             "$ref": "#/$defs/transform_sigmoid"
@@ -952,6 +973,7 @@
             "normalize": "#/$defs/transform_normalize",
             "one_summary": "#/$defs/transform_one_summary",
             "resize": "#/$defs/transform_resize",
+            "score_map": "#/$defs/transform_score_map",
             "sigmoid": "#/$defs/transform_sigmoid",
             "softmax": "#/$defs/transform_softmax"
           },
@@ -975,6 +997,9 @@
           },
           {
             "$ref": "#/$defs/transform_resize"
+          },
+          {
+            "$ref": "#/$defs/transform_score_map"
           },
           {
             "$ref": "#/$defs/transform_sigmoid"
