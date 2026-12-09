@@ -2,106 +2,114 @@
 
 ## Overview
 
-Model Service is a Helm based deployment framework for serving pathology models and whole-slide pipelines on Kubernetes with Ray Serve.
+Model Service is a Helm based deployment framework for serving ML models and whole-slide pipelines on Kubernetes with Ray Serve.
 
 Problem solved:
-turn trained weights into stable HTTP endpoints and whole-slide jobs without serving code of your own. A model is one YAML file. A pipeline is one YAML file that turns a slide into one output file, such as a heatmap or a table of embeddings.
+turn trained model weights into stable HTTP endpoints that can batch requests, scale replicas, and run on CPU or GPU workers, and chain them into pipelines that turn a whole slide into one output file.
 
 Use this documentation when:
 
-- you want to run a model or a pipeline that is already deployed,
-- you want to add a model, a pipeline or a component,
-- or you deploy and operate the service.
+- you want to deploy a model as an API endpoint,
+- you want to run a model over whole slides as a pipeline,
+- you need to tune throughput and latency,
+- or you operate multi-model workloads on one Ray cluster.
 
 ## What You Get
 
-- Catalog files in `catalog/models/` and `catalog/pipelines/`. The loader reports each mistake with the file, the YAML path and a fix.
-- Components in `src/components/`: the loaders, runtimes, transforms, splits and gathers that catalog files name with `use:`.
-- A control plane: an HTTP API that runs a pipeline while you wait, or schedules it as a durable execution with retries, a deadline and cancellation.
-- A model host: every model runs on the same Ray Serve deployment class, with batching and autoscaling set in its file.
-- A pipeline runner: one Ray Serve application that reads the slide, cuts tiles, calls the models and writes the output file.
-- EMPAIA apps: a pipeline with a `providers.empaia` section is registered as an EMPAIA app.
+- Ray Serve applications managed by a Helm chart in `deploy/helm/`.
+- Per-model configuration in `catalog/models/`, and per-pipeline configuration in `catalog/pipelines/`.
+- Per-cluster values, worker profiles and patches in `deploy/helm/environments/<environment>/`.
+- A control plane that schedules pipeline runs over HTTP, with retries, deadlines and cancellation.
+- Operational guides for deployment, scaling, and troubleshooting.
 
 ## Two Ways to Use the Service
 
-1. **Run an existing model or pipeline**
-   If it is in [Available Models and Pipelines](available-models.md), you only need the service's URL.
+Depending on your goal, you will either run a pre-built model or pipeline or deploy a new one:
 
-2. **Add a new model or pipeline**
-   This takes YAML, not Python, and deploys with a chart upgrade.
+1. **Run an existing model or pipeline**
+   If the model you need is already in [Available Models](available-models.md), you just install the Helm chart.
+   _Action:_ Go to [Quick Start](get-started/quick-start.md).
+
+2. **Deploy a new model or pipeline**
+   If you're bringing a new model, follow the [Deployment Guide](guides/deployment-guide.md) which will guide you through the entire flow: model file, Helm config, and deployment.
+   _Action:_ Go to [Adding New Models](guides/adding-models.md) and [Adding New Pipelines](guides/adding-pipelines.md).
 
 ## Start Here
 
-### I Want to Run a Model or Pipeline That Is Deployed
+### I want to run an existing model
+
+If the model is already in the catalog and you just need to spin it up on the cluster.
 
 1. [Quick Start](get-started/quick-start.md)
-2. [Available Models and Pipelines](available-models.md)
-3. [HTTP API](guides/http-api.md)
+2. [Deployment Guide](guides/deployment-guide.md) (steps 2+: Helm config and deploy)
+3. [HTTP API](guides/http-api.md) (to run its pipelines)
+4. [Troubleshooting](guides/troubleshooting.md)
 
-### I Want to Add a Model or a Pipeline
+### I want to deploy a new model
 
-1. [Development Setup](guides/development.md)
-2. [Adding a Model](guides/adding-models.md)
-3. [Adding a Pipeline](guides/adding-pipelines.md)
-4. [Writing a Component](guides/writing-components.md) (only if a piece is missing from [Components](reference/components.md))
+If you are bringing a new model or pipeline.
 
-### I Want to Deploy and Operate the Service
+Start with the [Deployment Guide](guides/deployment-guide.md):
 
-1. [Deployment Guide](guides/deployment-guide.md)
-2. [Configuration Reference](guides/configuration-reference.md)
-3. [Troubleshooting](guides/troubleshooting.md)
-
-### I Want to Offer a Pipeline in EMPAIA
-
-1. [Adding a Pipeline](guides/adding-pipelines.md) (the `providers.empaia` keys)
-2. [EMPAIA Integration](architecture/empaia.md)
+1. **Step 1**: Prepare the model file → this will point you to [Adding New Models](guides/adding-models.md), and to [Adding New Pipelines](guides/adding-pipelines.md) to run it over whole slides (including as an EMPAIA app)
+2. **Step 2–6**: Return to [Deployment Guide](guides/deployment-guide.md) for Helm config and deployment
+3. [Writing Components](guides/writing-components.md) (only if a loader, runtime or transform you need is missing)
+4. [Optimization Guide](guides/optimization-guide.md) (optional, for tuning performance)
+5. [Troubleshooting](guides/troubleshooting.md) (if anything goes wrong)
 
 ## Documentation Map
 
 ### Getting Started
 
-- [Quick Start](get-started/quick-start.md): run a pipeline, read the output.
+- [Quick Start](get-started/quick-start.md): first deployment using a dedicated test release name.
 
 ### Guides
 
-- [Deployment Guide](guides/deployment-guide.md): build the images, install the chart, upgrade.
-- [Adding a Model](guides/adding-models.md): one file in `catalog/models/`.
-- [Adding a Pipeline](guides/adding-pipelines.md): one file in `catalog/pipelines/`.
-- [Writing a Component](guides/writing-components.md): one class when a piece is missing.
-- [Configuration Reference](guides/configuration-reference.md): every setting and where it lives.
-- [HTTP API](guides/http-api.md): every route, body and error code.
-- [Development Setup](guides/development.md): install, and the commands that check your change.
-- [Troubleshooting](guides/troubleshooting.md): symptom, cause, fix.
+- [Adding New Models](guides/adding-models.md): write the model file and check it.
+- [Adding New Pipelines](guides/adding-pipelines.md): chain components and models into a whole-slide pipeline.
+- [Writing Components](guides/writing-components.md): add a loader, runtime, transform or other piece the catalog can name.
+- [Deployment Guide](guides/deployment-guide.md): safe deployment workflow and production checklist.
+- [Configuration Reference](guides/configuration-reference.md): source of truth for Helm and Ray Serve settings.
+- [Optimization Guide](guides/optimization-guide.md): TensorRT, precision, batch tuning, and session options.
+- [HTTP API](guides/http-api.md): schedule pipeline runs and read their status.
+- [Troubleshooting](guides/troubleshooting.md): diagnostics for deployment and runtime failures.
+- [Development Setup](guides/development.md): install, and the commands that check a change.
 
 ### Models
 
-- [Available Models and Pipelines](available-models.md): what the catalog holds.
+- [Available Models](available-models.md): list of pre-configured models with endpoints and SDK patterns.
 
 ### Architecture
 
-- [Overview](architecture/overview.md): the processes and what each owns.
-- [Request Lifecycle](architecture/request-lifecycle.md): one run from the HTTP call to the output file.
-- [Queues and Backpressure](architecture/queues-and-backpressure.md): where a request waits or is refused.
-- [EMPAIA Integration](architecture/empaia.md): how a pipeline becomes an app and how a job flows.
-- [ADR 0001](adr/0001-run-scheduler-outside-ray-serve.md): why the scheduler runs outside Ray Serve.
+- [Overview](architecture/overview.md): system components and scaling model.
+- [Request Lifecycle](architecture/request-lifecycle.md): end-to-end request flow.
+- [Queues and Backpressure](architecture/queues-and-backpressure.md): overload behavior and queue tuning.
+- [Batching](architecture/batching.md): how request coalescing works per replica.
+- [EMPAIA Integration](architecture/empaia.md): how a pipeline becomes an EMPAIA app.
 
 ### Reference
 
-Generated by `tools/generate.py`. Don't edit by hand.
+Generated from the code by `tools/generate.py`.
 
-- [Components](reference/components.md): every component with its options.
-- [Models](reference/models.md): every model file in the catalog.
-- [Pipelines](reference/pipelines.md): every pipeline file with its inputs, output and parameters.
-- [Data Formats](reference/formats.md): the files pipelines write.
+- [Components](reference/components.md), [Models](reference/models.md), [Pipelines](reference/pipelines.md) and [Data Formats](reference/formats.md).
 
 ## Important Notes
 
-- Run `uv run pytest tests/catalog` after every change to a catalog file.
-- A catalog change deploys with a chart upgrade. A component change needs new images.
+- Use a dedicated test release name (for example `model-service-<test>`) while experimenting.
+- Keep default worker profiles unless you need specific hardware or scheduling behavior.
+- Tune model and pipeline settings first, worker templates second.
 
 ## Glossary
 
-Terms such as catalog, component, control plane and execution are defined in the [Glossary](glossary.md).
+- RayService: KubeRay custom resource managing a Ray cluster plus Serve applications.
+- Deployment (Ray Serve): scalable unit running one part of model code.
+- Replica: one running instance of a deployment.
+- Worker group: pool of Ray worker pods with its own resource profile.
+- Catalog: the model and pipeline files in `catalog/`.
+- Component: a class in `src/components/` that a catalog file names with `use:`.
+- Control plane: the HTTP service outside Ray that schedules pipeline runs.
+
+The full list of terms is in the [Glossary](glossary.md).
 
 ## Related Links
 

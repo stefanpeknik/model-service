@@ -1,132 +1,218 @@
 # Architecture Overview
 
+This section provides a structured overview of Model Service's architecture.
+
 If you are new to the project, start here and then follow the links to the deeper pages. Terms are in the [Glossary](../glossary.md).
 
 ## Overview
 
-Problem solved: run trained models and whole-slide pipelines that are YAML files in `catalog/`, built from components in `src/components/`, without serving code per model.
+Problem solved: run models and whole-slide pipelines, both YAML files in `catalog/`, as Ray Serve applications behind one HTTP API, while preserving clean service boundaries and independent scaling.
+
+The diagram below summarizes the control plane outside Ray, the head-node Serve infrastructure and the worker-node execution plane used in this project.
 
 ## System Architecture
 
-Model Service is built on Kubernetes + KubeRay + Ray Serve, with a FastAPI control plane and PostgreSQL beside them:
+Model Service is built on Kubernetes + KubeRay + Ray Serve, with a FastAPI control plane and PostgreSQL beside the Ray cluster:
 
-```mermaid
-flowchart TB
-    caller["Callers: HTTP clients, EMPAIA Job Execution Service"]
-    raw["Callers sending single tiles"]
-
-    subgraph cp["Control plane (FastAPI, outside Ray)"]
-        api["/v1/models, /v1/pipelines, /v1/executions, /v1/empaia"]
-        sched["Execution scheduler"]
-        cat["Catalog, read from a mounted ConfigMap"]
-    end
-    db[("PostgreSQL")]
-
-    subgraph ray["Data plane: Ray Serve (one RayService)"]
-        runner["pipeline-runner application, /pipelines"]
-        models["One application per model, /model-id"]
-    end
-
-    caller -->|HTTP| api
-    api --> sched
-    sched <--> db
-    sched -->|"POST /pipelines/"| runner
-    runner -->|"Ray handle: infer, describe"| models
-    raw -->|"POST /model-id/"| models
+```text
+          Client Request                          Client Request
+   (pipelines, executions, EMPAIA)            (raw inference on one tile)
+                 |                                       |
+                 v                                       |
++-----------------------------+     +--------------+     |
+|        Control Plane        |<--->|  PostgreSQL  |     |
+|   (FastAPI, outside Ray)    |     | (executions) |     |
+|  API, catalog, scheduler    |     +--------------+     |
++--------------+--------------+                          |
+               | POST /pipelines/                        | POST /<model-id>/
+               +---------------------------------------->|
+                                                         v
++------------------------------------------------------------------+
+|                           Head Node                              |
+|                                                                  |
+|    +--------------+                    +-------------------+     |
+|    |  Controller  |<-------------------|    HTTP Proxy     |     |
+|    | (Autoscaler) |   Update Config    |     (Ingress)     |     |
+|    +------+-------+                    +---------+---------+     |
+|           |                                      |               |
++-----------+--------------------------------------+---------------+
+            | Manage                               | Route
+            v                                      v
++------------------------------------------------------------------+
+|                         Worker Nodes                             |
+|                                                                  |
+|  +------------------------------------------------------------+  |
+|  |                Application: pipeline-runner                |  |
+|  |  +----------------------+                                  |  |
+|  |  | Deployment           |                                  |  |
+|  |  | PipelineRunner       |                                  |  |
+|  |  | +--------+ +--------+|                                  |  |
+|  |  | |Replica | |Replica ||                                  |  |
+|  |  | +--------+ +--------+|                                  |  |
+|  |  +----------+-----------+                                  |  |
+|  +-------------|----------------------------------------------+  |
+|                | DeploymentHandle: describe(), infer(tile)       |
+|                v                                                 |
+|  +------------------------------------------------------------+  |
+|  |          Application: <model-id> (one per model)           |  |
+|  |  +----------------------+                                  |  |
+|  |  |   Deployment Model   |                                  |  |
+|  |  | +--------+ +--------+|                                  |  |
+|  |  | |Replica | |Replica ||                                  |  |
+|  |  | +--------+ +--------+|                                  |  |
+|  |  +----------------------+                                  |  |
+|  +------------------------------------------------------------+  |
+|                                                                  |
+|  +------------------------------------------------------------+  |
+|  |          Application: <model-id>                           |  |
+|  |               ...                                          |  |
+|  +------------------------------------------------------------+  |
++------------------------------------------------------------------+
 ```
-
-- The **control plane** is a FastAPI service outside Ray. It serves the public API, holds the catalog, and schedules durable runs in PostgreSQL.
-- The **data plane** is Ray Serve. One application, `pipeline-runner`, executes every pipeline. Each model is its own application at `/<model-id>`, all running the same model host.
 
 ## Core Concepts & Hierarchy
 
-Caller → Control Plane → Pipeline Runner → Model Application → Replica.
+A raw inference request flows through several layers of the system:
 
-Raw inference on a single tile skips the control plane: the caller posts it to the model's Ray Serve route, see [Available Models and Pipelines](../available-models.md).
+HTTP Proxy → Head Node → Worker Node → Application → Deployment → Replica.
 
-The main parts of the repository are:
+A pipeline run starts further out: Control Plane → Pipeline Runner, which then calls each model's application through a Deployment Handle, down to its replicas.
 
-1. **Catalog (`catalog/`)**: `models/<id>.yaml` and `pipelines/<id>.yaml`. See [Adding a Model](../guides/adding-models.md) and [Adding a Pipeline](../guides/adding-pipelines.md).
-2. **Components (`src/components/`)**: the classes catalog files name with `use:`, plus the value types and their data formats. See [Writing a Component](../guides/writing-components.md).
-3. **Service (`src/model_service/`)**: the plumbing that loads, checks and runs the two above.
+Why this layering:
 
-### Processes and Packages
+- Keep routing and control concerns in the head node.
+- Keep model execution isolated in worker replicas.
+- Allow multiple models (CPU/GPU) to coexist under one gateway.
+- Keep admission, status and cancellation of pipeline runs outside Ray, so they keep working while Ray is down.
 
-All paths are under `src/model_service/`.
+The main components are:
 
-| Package | Runs in | Owns |
-| --- | --- | --- |
-| `control_plane/` | control plane | The HTTP routes, synchronous runs, catalog reload, health routes. |
-| `control_plane/scheduler/` | control plane | Durable executions in PostgreSQL: admission, leases, retries, deadlines, cancellation, capacity per model. |
-| `model_host/` | one Serve application per model | Fetching weights, loading the runtime, batching, the input and output guards, `POST /<id>/` and `GET /<id>/describe`. |
-| `pipeline_runner/` | the `pipeline-runner` Serve application | Running a resolved pipeline and writing the output file all-or-nothing. |
-| `providers/` | both planes | Where run inputs come from and results go: `shared_storage/` and `empaia/`. |
-| `catalog/` | every process | Loading, patching and checking catalog files. |
-| `registry/` | every process | The scan that finds components. |
-| `contracts/` | every process | The data shapes processes hand each other. |
-| `http/` | control plane | Authentication and authorization hooks and the error envelope. |
-| `composition/` | entry points | What uvicorn and Ray Serve import; the only modules that name the providers. |
-| `reference/` | `tools/generate.py` | The generated JSON Schemas and `docs/reference/` pages. |
+1. **Ray Service (The Platform)**: The Kubernetes Custom Resource (CR) that defines the entire Ray cluster and the Serve application(s) running on top of it.
+2. **Ray Cluster**: The physical set of Kubernetes pods, consisting of a **Head Node** and multiple **Worker Nodes**.
+3. **Infrastructure Actors**:
+   - **Controller**: Manages the control plane, API calls, and autoscaling (does not handle requests).
+   - **HTTP Proxy**: Ingress point that routes requests to applications.
+4. **Serve Application (The Service Boundary)**: A standalone version of your code, including all its deployments and logic. Defined by an import path. Every model uses the same one, `model_service.model_host.serve:app` (the model host); the pipeline runner uses `model_service.composition.pipeline_runner:app`.
+5. **Serve Deployment (The Functional Unit)**: A managed group of replicas. It defines scaling rules (`num_replicas`, `num_cpus`) and versioning.
+6. **Replica (The Execution Unit)**: A single Ray actor process running the deployment code inside a Worker Node.
+7. **Control Plane**: A FastAPI service outside Ray, with PostgreSQL. It serves the public API (`/v1/...`), holds the catalog, runs synchronous pipeline runs and schedules durable ones (executions). See [HTTP API](../guides/http-api.md).
+8. **Providers**: Decide where a run's inputs come from and where its result goes. **Shared storage** reads and writes files below allowed roots on a mounted volume. **EMPAIA** fetches inputs from the App Service and publishes results to it, see [EMPAIA Integration](empaia.md).
 
-### Entry Points
+### Serve application vs Serve deployment
 
-- **Control plane**: `model_service.composition.control_plane:app` (uvicorn, port 8080).
-- **Pipeline runner**: `model_service.composition.pipeline_runner:app`.
-- **Every model**: `model_service.model_host.serve:app`.
+- **Application**: deployable service boundary (routing, code entrypoint, runtime env).
+- **Deployment**: scaling unit (replicas), concurrency/queue limits, and resource options.
 
-## Catalog Loading
+### From the Catalog to Serve Applications
 
-`load_catalog(root, environment)` turns the YAML files into a typed catalog or reports what is wrong.
+Models and pipelines are YAML files in `catalog/models/` and `catalog/pipelines/`, built from components in `src/components/`. See [Adding New Models](../guides/adding-models.md), [Adding New Pipelines](../guides/adding-pipelines.md) and [Writing Components](../guides/writing-components.md).
 
-1. **Read.** Every `models/*.yaml` and `pipelines/*.yaml` is parsed.
-2. **Patch.** Each patch in `deploy/helm/environments/<environment>/` is deep-merged over its base file, by the rules in [Per-Environment Differences](../guides/adding-models.md#per-environment-differences).
-3. **Resolve models.** Each `use:` is looked up in the registry for its slot, its options are validated, and `pre` and `post` are checked as a chain from `input` to `output`. Each model gets a digest.
-4. **Resolve pipelines.** The chain check walks `steps` from the slide, parameters are bound to options, and the inputs are derived from the components.
+The Helm chart reads the files the values `models` and `pipelines` select, applies the environment's [patches](../guides/adding-models.md#environment-patches), and renders:
 
-One load lists every mistake, in the format [Development Setup](../guides/development.md#check-your-change) describes. When a patch set the offending key, the error names the patch file. `uv run pytest tests/catalog` and the control plane both run this load.
+- One Serve application per model at `/<model-id>`, with the model's patched file in its `user_config` ([Configuration Reference](../guides/configuration-reference.md#2-application-definition)).
+- The `pipeline-runner` application at `/pipelines`, when any pipeline is selected. It holds no catalog: each request carries the pipeline already resolved.
+- A ConfigMap with the whole catalog, `catalog.json`, which the control plane reloads in place when it changes.
 
-## Catalog Deployment
+A catalog change needs a chart upgrade but no image build, and the control plane and the Ray cluster keep running. A changed model file changes that application's `user_config`, so its replicas build a new model host and load the weights again. A changed `resources` block replaces the model's replicas.
 
-From the files that the values `models` and `pipelines` select, patched for the chosen `environment`, the Helm chart renders two things:
+### Internal Mechanisms
 
-- **The Serve configuration.** One application per selected model at `/<id>`, with a `user_config` holding the model's ID, its patched document and the cache root. If any pipeline is selected, the chart adds the `pipeline-runner` application.
-- **A ConfigMap** with one file, `catalog.json`, mounted into the control plane at `MODEL_CATALOG_DIR`.
+For detailed information on how batching works, including the configuration API and internal buffering mechanisms, see [Batching](batching.md).
 
-The control plane checks the mounted directory every `CATALOG_RELOAD_SECONDS` (10 by default) and reloads in place when the files change. A catalog that fails to load is not swapped in: `GET /healthz/catalog` answers 503 with `reload_failed` until a later version loads.
+For request lifecycle and queueing details, see [Request Lifecycle](request-lifecycle.md) and [Queues and Backpressure](queues-and-backpressure.md).
 
-A catalog change therefore needs a chart upgrade, with no image build and no control-plane restart. See the [Deployment Guide](../guides/deployment-guide.md).
+## Scaling Architecture
 
-The pipeline runner holds no catalog: each request carries the pipeline already resolved. A scheduled run stores that document on admission, so a later catalog change does not alter what it computes.
+### Horizontal Scaling (Replicas)
 
-## Providers
+Models scale horizontally by adding/removing replicas.
 
-A provider decides where a run's inputs come from and where its results go:
+**Autoscaling Triggers:**
 
-- **Shared storage** (`providers/shared_storage/`): the caller names files below an allowed root on a mounted volume, and the output is written there.
-- **EMPAIA** (`providers/empaia/`): inputs are fetched from the App Service and results published to it. See [EMPAIA Integration](empaia.md).
+- `target_ongoing_requests`: Target requests per replica (`serving.target_ongoing_requests` in the model file; half of `batching.max_size` by default)
+- Scale up when: requests > (replicas × target)
+- Scale down when: requests < (replicas × target)
 
-Only the composition roots name providers. Adding one is a package under `providers/` with a `control_plane` module (scheduler adapter, optional routes and background work) and a `runner` module (input access), plus one line in each of `composition/control_plane.py`, `composition/pipeline_runner.py` and, for a catalog section, `composition/catalog.py`.
+Replica bounds come from `serving.min_replicas` (0 by default) and `serving.max_replicas` (4 by default). The pipeline runner scales the same way, configured under `pipelineRunner.deployment` in the chart values.
+
+### Vertical Scaling (Workers)
+
+Ray cluster scales by adding/removing worker pods. Each worker group is a file in `deploy/helm/environments/<environment>/workers/`, listed in the environment's `workers` value:
+
+```yaml
+groupName: cpu-workers
+minReplicas: 0
+maxReplicas: 4
+```
+
+### Resource Sizing (Pods vs Replicas)
+
+It is important to distinguish between **Kubernetes Resources** (Pods) and **Ray Resources** (Replicas).
+
+- **Replica Sizing (`resources` in the model file)**: Defines how much logical resource one model copy needs (e.g., `cpus: 4`, `gpus: 1`, `memory_gib: 12`). The chart turns it into the replica's `ray_actor_options`.
+- **Pod Sizing (`resources.limits`)**: Defines how big the physical container is.
+
+**Rule of Thumb**: Ensure your Pods are large enough to fit at least one (or N) replicas plus overhead (Python runtime, Object Store).
+i.e., `Pod CPU >= Replicas × cpus + Overhead`.
+
+## Autoscaling Architecture
+
+The Ray Serve Autoscaler runs inside the **Controller** actor and manages the number of replicas dynamically.
+
+1. **Metrics Collection**: Replicas and DeploymentHandle push metrics (queue size, active queries) to the Controller.
+2. **Decision Making**: The Autoscaler periodically checks these metrics against targets (like `target_ongoing_requests`).
+3. **Scaling Action**: The Controller adds or removes Replica actors to meet demand.
+
+When a new replica does not fit on the running workers, the KubeRay autoscaler adds a worker pod from a group that can hold it, and removes workers that have been idle for 60 seconds.
+
+## Fault Tolerance
+
+Ray Serve is designed to be resilient to failures:
+
+- **Replica Failure**: If a Replica actor crashes, the Controller detects it and starts a new one to replace it. Request routing automatically updates.
+- **Proxy Failure**: If the Proxy actor fails, the Controller restarts it.
+- **Controller Failure**: If the Controller itself fails, Ray (via GCS) restarts it. Autoscaling pauses during downtime but resumes upon recovery.
+- **Node Failure**: KubeRay (managing the cluster) detects node failures and provisions new pods. Ray Serve then eventually schedules actors on the new nodes.
+
+Pipeline runs add their own recovery on top:
+
+- **Model Call Failure**: The pipeline runner tries each model call three times, then fails the run with `model_failed`.
+- **Runner or Ray Failure**: A scheduled run's attempt is retried from the first tile, up to the configured number of attempts. A synchronous caller has to call again.
+- **Control-Plane Failure**: The lease of a running attempt expires, and another control-plane replica starts a new attempt.
+- **PostgreSQL Outage**: Running attempts continue. New scheduled runs are refused with `503` `scheduling_unavailable`.
+
+Delivery of scheduled runs is at least once. See [Request Lifecycle](request-lifecycle.md#pipeline-run-path).
 
 ## Design Principles
 
-1. **Declarative Configuration**: models and pipelines are YAML files, checked as a whole before anything runs.
-2. **Components Stand Alone**: `components` imports nothing from `model_service`.
-3. **Separation of Processes**: the control plane never imports Ray, and catalog loading imports no Ray, ONNX Runtime, torch or OpenSlide. `tests/test_process_boundaries.py` enforces it.
-4. **Scheduler Outside Ray Serve**: admission, status reads, cancellation and deadlines keep working while Ray is down. See [ADR 0001](../adr/0001-run-scheduler-outside-ray-serve.md).
+1. **Declarative Configuration**: Models, pipelines and infrastructure defined in YAML, checked as a whole before anything runs, assembled with Helm.
+2. **Separation of Concerns**: Components (Python), Models and Pipelines (catalog YAML), Infrastructure (K8s). The control plane never imports Ray.
+3. **Elastic Scaling**: Scale to zero when idle, scale up on demand.
+4. **Developer Experience**: A model is a YAML file with no serving code, and `uv run pytest tests/catalog` checks it locally. See [Development Setup](../guides/development.md).
 
-## Known Limits
+## Metrics & Debugging
 
-- A deploy interrupts runs in flight. A scheduled run starts another attempt from the beginning. A synchronous caller has to call again.
-- The runner compares each model's digest once, before the first stage. A model redeployed mid-run can answer some tiles with the old version and some with the new one.
-- A model call has no timeout of its own. A stuck replica holds the run until its deadline passes.
-- A model call that fails is tried three times. After that the whole run fails, and a retry starts again from the first tile.
-- Delivery of scheduled runs is at least once.
-- The pipeline runner and the model routes trust whatever reaches them on the cluster network. Only the control plane has authentication hooks, and by default they let every caller in.
-- A transform cannot load weights of its own.
+Common commands:
+
+```bash
+kubectl get pods -n <namespace>
+kubectl top pods -n <namespace>
+kubectl logs -n <namespace> <pod-name>
+kubectl describe rayservice <release> -n <namespace>
+kubectl logs -n <namespace> deployment/<release>-control-plane
+```
+
+Ray can export Prometheus metrics (when metrics collection/export is enabled):
+
+- Request latency
+- Request throughput
+- Replica count
+- Resource usage
 
 ## Next Steps
 
-- [Request Lifecycle](request-lifecycle.md)
-- [Queues and Backpressure](queues-and-backpressure.md)
-- [EMPAIA Integration](empaia.md)
-- [Configuration Reference](../guides/configuration-reference.md)
+- [Request lifecycle](request-lifecycle.md)
+- [EMPAIA integration](empaia.md)
+- [Deployment guide](../guides/deployment-guide.md)
+- [Configuration reference](../guides/configuration-reference.md)
+- [Adding new models](../guides/adding-models.md)

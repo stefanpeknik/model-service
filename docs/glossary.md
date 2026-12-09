@@ -8,11 +8,11 @@
 - **digest**: SHA-256 of what decides a model's outputs: `loader`, `runtime`, `pre`, `post`, `input`, `output` and `batching.max_size`. A resolved document has one too.
 - **environment**: One deployment target, with Helm values and patches in `deploy/helm/environments/<environment>/`.
 - **kind**: Loader, runtime, transform, split, gather, converter or publisher. It decides where a file may name a component.
-- **model**: A file in `catalog/models/`. See [Adding a Model](guides/adding-models.md).
+- **model**: A file in `catalog/models/`. See [Adding New Models](guides/adding-models.md).
 - **output**: The one file a pipeline writes, the value after its last step.
 - **parameter**: An entry of a pipeline's `parameters`, with a `default`, that a caller may set per run.
 - **patch**: `<environment>/models/<id>.yaml` or `<environment>/pipelines/<id>.yaml`: only the keys that differ there, deep-merged over the base file.
-- **pipeline**: A file in `catalog/pipelines/`. See [Adding a Pipeline](guides/adding-pipelines.md).
+- **pipeline**: A file in `catalog/pipelines/`. See [Adding New Pipelines](guides/adding-pipelines.md).
 - **resolved document**: A pipeline with every option and parameter value written out. The control plane stores it and sends it to the pipeline runner.
 - **slot**: A key that takes components of one kind: `loader`, `runtime`, `pre`, `post`, `steps`, and the `inputs` and `outputs` of `providers.empaia`.
 - **step**: An entry of a pipeline's `steps`: `{use: <name>, …}` or `{model: <id>}`.
@@ -27,7 +27,7 @@
 - **placement**: An item's position, size and level scale on the slide.
 - **split**: Turns one item into many: `tiles`.
 - **transform**: Maps each item to one item. One that works on bare arrays also fits `pre` and `post`.
-- **validity band**: Where on the slide data is meaningful. Mask steps (`tissue_otsu`, `roi`) narrow it, and `tiles` skips the rest.
+- **validity band**: Where on the slide data is meaningful. Mask steps (`tissue_otsu`, `roi`, `mask_input`, `score_threshold`) narrow it, and `tiles` skips the rest.
 - **value**: What flows from step to step: value type, dtype, shape, resolution, and whether it is one item or many.
 - **value type**: `slide`, `image`, `scores`, `embedding`, `table`, `value` or `regions`.
 

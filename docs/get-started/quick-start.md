@@ -1,71 +1,146 @@
 # Quick Start
 
-In this tutorial, you will get a heatmap of one slide with `curl`, from a Model Service that is already deployed ([Deployment Guide](../guides/deployment-guide.md)).
+In this tutorial, you will deploy your first model to a Kubernetes cluster.
 
-There is no one-command local server. To work on the code without a deployment, see [Development Setup](../guides/development.md).
+You will learn:
+
+- How to get the project code.
+- How to review and apply the Helm configuration.
+- How to verify the deployment status.
+- How to send requests to your running model and pipeline.
 
 ## Prerequisites
 
-- **The control plane's URL.** Inside the cluster it is `http://<release>-control-plane.<namespace>.svc.cluster.local:8080`. From your machine, forward the port:
+Before you begin, ensure you have the following:
 
-    ```bash
-    kubectl port-forward -n <namespace> svc/<release>-control-plane 8080:8080
-    ```
-
-- **A slide on shared storage.** Put the slide under one of the roots the deployment allows (chart value `sharedStorageRoots`). The examples use the root `/mnt/data` and the slide `slides/a.mrxs` below it.
-- **`curl` and `uuidgen`.** Reading the result needs Python with NumPy and access to the same storage.
-
-```bash
-export API=http://localhost:8080
-```
-
-By default the API asks for no credentials, see [HTTP API](../guides/http-api.md#base-url-and-authentication).
+- Access to a Kubernetes cluster with the **KubeRay operator** installed. If you do not have KubeRay installed, follow the [Installation Guide](https://docs.ray.io/en/latest/cluster/kubernetes/getting-started/kuberay-operator-installation.html).
+- The `kubectl` and `helm` command-line tools configured to communicate with your cluster.
+- Model Service images in a registry the cluster can pull from. The [Deployment Guide](../guides/deployment-guide.md#step-1-prepare-the-model-file-and-the-images) shows how to build them.
+- Basic familiarity with Kubernetes concepts such as pods and namespaces.
 
 ---
 
-## Step 1: See What Is Deployed
+## Step 1: Get the code
+
+Open your terminal and clone the repository:
 
 ```bash
-curl "$API/v1/pipelines"
+git clone https://github.com/RationAI/model-service.git
+cd model-service
 ```
 
-One entry of the reply, shortened:
+---
+## Step 2: Add your model code
+If you want to deploy your own model, start by adding a model file to `catalog/models/`. Follow the [Adding New Models](../guides/adding-models.md) guide for a step-by-step walkthrough of this process. To run the model over whole slides, add a pipeline file to `catalog/pipelines/` as described in [Adding New Pipelines](../guides/adding-pipelines.md).
 
-```json
-{
-  "id": "prostate-heatmap",
-  "summary": "Scores each tile of a prostate slide into a heatmap.",
-  "inputs": {
-    "slide": {"required": true},
-    "region_of_interest": {"required": false}
-  },
-  "outputs": {
-    "heatmap": {
-      "format": "score_grid",
-      "media_type": "application/vnd.rationai.score-grid+npz; version=1"
-    }
-  },
-  "parameters": {
-    "stride_fraction": {
-      "schema": {"type": "number", "minimum": 0.0625, "maximum": 1, "multipleOf": 0.0625},
-      "default": 0.5
-    }
-  },
-  "models": ["prostate-classifier-1"],
-  "providers": {"empaia": {}}
-}
+## Step 3: Review the Configuration
+
+In Model Service, configurations are managed using **Helm**. The chart lives in `deploy/helm/`, and everything specific to one cluster lives in an environment folder, `deploy/helm/environments/<environment>/`: a `values.yaml`, a `secrets.yaml` and one file per Ray worker group in `workers/`.
+
+Applications are not listed by hand. Every file in `catalog/models/` becomes one Ray Serve application, and every file in `catalog/pipelines/` one pipeline. The environment's `values.yaml` picks which of them to deploy:
+
+```yaml
+environment: my-cluster
+models: ["*"]
+pipelines: [prostate-heatmap]
+workers: [cpu, gpu]
+# ...
 ```
 
-`inputs` are the files a run must name, `outputs` the file it writes, and `parameters` what you may change per run. `GET /v1/models` lists the models. [Available Models and Pipelines](../available-models.md) describes what each one computes.
+**Let's break down the configuration:**
+
+- `environment`: The folder under `deploy/helm/environments/` this release uses.
+- `models`, `pipelines`: `["*"]` for every catalog file, or a list of IDs.
+- `workers`: File names in the environment's `workers/` folder, one per Ray worker group.
+- The rest of the file sets the images, the storage and the control plane. `secrets.yaml` holds the Hugging Face token and, where needed, MLflow credentials.
+
+The folders already under `deploy/helm/environments/` are examples for other clusters. Create your own as described in the [Deployment Guide](../guides/deployment-guide.md#step-2-create-or-update-the-environment).
 
 ---
 
-## Step 2: Schedule a Run
+## Step 4: Deploy the service
 
-A whole slide takes minutes. Scheduling stores the run as an execution and returns at once.
+To deploy the service, run Helm:
 
 ```bash
-curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
+helm upgrade --install model-service deploy/helm -n <namespace> \
+  -f deploy/helm/environments/<environment>/values.yaml \
+  -f deploy/helm/environments/<environment>/secrets.yaml
+```
+
+Use a dedicated test release name so test actions do not affect the main deployment. The commands below call it `<release>`.
+
+This command automates the deployment process by compiling your Helm templates and applying the final manifest to the Kubernetes cluster. Besides the RayService, it creates the control plane and its PostgreSQL database.
+
+The code runs from the images. A changed model or pipeline file needs only this command; a change under `src/` needs new images first.
+
+---
+
+## Step 5: Monitor the deployment
+
+Deploying models takes time as the cluster downloads images and starts worker pods.
+
+Check the overall status of your RayService:
+
+```bash
+kubectl get rayservice <release> -n <namespace>
+```
+
+Check the status of the individual pods:
+
+```bash
+kubectl get pods -n <namespace>
+```
+
+If the pods fail to start, you can inspect the details for troubleshooting:
+
+```bash
+kubectl describe rayservice <release> -n <namespace>
+```
+
+### Note: Using the Ray Dashboard
+
+Ray provides a dashboard for visual monitoring. To access it, forward the port to your local machine:
+
+```bash
+kubectl port-forward -n <namespace> svc/<release>-head-svc 8265:8265
+```
+
+Open a web browser and navigate to `http://127.0.0.1:8265`. Your models are ready when their Serve applications display a **RUNNING** status. Models scale to zero by default, so a replica starts with the first request.
+
+---
+
+## Step 6: Send a request
+
+To communicate with the model from your local machine, forward the Serve port:
+
+```bash
+kubectl port-forward -n <namespace> svc/<release>-serve-svc 8000:8000
+```
+
+You can now send HTTP requests to `http://localhost:8000/prostate-classifier-1/`. The route takes one LZ4-compressed tile with its shape in the `x-input-shape` header and answers with the model's output in the same form. This sends a black 512 × 512 tile:
+
+```bash
+head -c 786432 /dev/zero > tile.raw
+lz4 -c tile.raw \
+  | curl -sS -X POST http://localhost:8000/prostate-classifier-1/ \
+      -H "x-input-shape: 3,512,512" --data-binary @- \
+  | lz4 -d -c > score.raw
+od -A n -t f4 score.raw
+```
+
+The first request starts a replica and can take minutes. [Raw Inference](../available-models.md#request-format) describes the route.
+
+Whole slides go through a pipeline, which the control plane schedules. Forward its port:
+
+```bash
+kubectl port-forward -n <namespace> svc/<release>-control-plane 8080:8080
+```
+
+Schedule one run of `prostate-heatmap` on a slide on the shared volume, below a root listed in `sharedStorageRoots`:
+
+```bash
+curl -X POST http://localhost:8080/v1/pipelines/prostate-heatmap/schedule \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: $(uuidgen)" \
   -d '{
@@ -75,133 +150,32 @@ curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
       }'
 ```
 
-- `input_access.state.root`: the directory every path in the request is relative to. It must lie within an allowed root.
-- `inputs.slide.path`, `output_path`: relative to that root. Absolute paths and `..` are refused.
-- `Idempotency-Key`: a UUID you choose. The same request with the same key returns the same execution instead of starting a second run.
-
-The answer is `202 Accepted` with the new execution:
-
-```json
-{
-  "execution": {
-    "id": "d91a79b3-4c14-49e7-8131-d31304e96543",
-    "pipeline_id": "prostate-heatmap",
-    "models": ["prostate-classifier-1"],
-    "pipeline_digest": "96e557d023f45c14f217bbf3f36a5f9496e95ca52f889b791522e686eae13fb4",
-    "status": "queued",
-    "parameters": {"stride_fraction": 0.5, "min_valid_fraction": 0.0},
-    "result": null,
-    "error": null,
-    "provider_pending": false
-  },
-  "created": true
-}
-```
-
-A `422` with the code `invalid_request` means the request does not fit the pipeline or the storage. The `message` says which part.
-
----
-
-## Step 3: Poll Until It Finishes
+The answer is `202 Accepted` with the new execution. Poll it with its `id` until `status` is `succeeded`; the heatmap is then at `/mnt/data/out/a-heatmap.npz`:
 
 ```bash
-curl "$API/v1/executions/d91a79b3-4c14-49e7-8131-d31304e96543"
+curl http://localhost:8080/v1/executions/<execution-id>
 ```
 
-`status` moves from `queued` to `running` and ends as `succeeded`, `failed` or `cancelled`. It can return to `queued` while waiting for a model replica or a retry. Once it has succeeded, `result` names the file:
+The [HTTP API](../guides/http-api.md) guide covers the other routes, the output formats and the error codes.
 
-```json
-{
-  "status": "succeeded",
-  "result": {
-    "outputs": {
-      "heatmap": {
-        "path": "/mnt/data/out/a-heatmap.npz",
-        "media_type": "application/vnd.rationai.score-grid+npz; version=1"
-      }
-    },
-    "models": {
-      "prostate-classifier-1": {
-        "digest": "d79f2f99e5c0085e06b0cfcccc0d63a27ef323764ad030e1461420048f6ce001",
-        "weights_revision": "<what the loader fetched>",
-        "execution_providers": ["TensorrtExecutionProvider", "CUDAExecutionProvider", "CPUExecutionProvider"]
-      }
-    }
-  }
-}
-```
+---
 
-`path` is the file as the server sees it. `models` records what each model ran on, so a fallback from the GPU shows.
+## Step 7: Clean up
 
-A failed execution has an `error` with a `code` and a `message` instead, listed in [Troubleshooting](../guides/troubleshooting.md#a-run-or-execution-failed).
-
-To stop a run:
+When you are finished, delete the deployment to free up cluster resources:
 
 ```bash
-curl -X POST "$API/v1/executions/d91a79b3-4c14-49e7-8131-d31304e96543/cancel"
+helm uninstall <release> -n <namespace>
 ```
+
+This removes only your selected `<release>` test deployment. Its volume claims and the Secret `<release>-db` stay, so a later install under the same name finds the old database. Delete them by hand when you no longer need them.
 
 ---
 
-## Step 4: Read the Output
+## Related Guides
 
-The file appears at `output_path` only after the run has succeeded. `prostate-heatmap` writes a `score_grid`, a NumPy `.npz` archive:
-
-```python
-import numpy as np
-
-grid = np.load("/mnt/data/out/a-heatmap.npz")
-scores = grid["values"]   # float32, (channels, rows, columns), 0..1
-scored = grid["scored"]   # bool, (rows, columns): False where no tile was analysed
-print(scores.shape, float(scores[0][scored].mean()))
-```
-
-The embedding pipelines write an `embedding_table`, an HDF5 file. [Data Formats](../reference/formats.md) describes every array in both.
-
----
-
-## Step 5: Change a Parameter
-
-Put the parameters you want to change in `parameters`. With `stride_fraction` at 1 the tiles sit side by side instead of overlapping by half: about a quarter of the time, and a coarser heatmap.
-
-```bash
-curl -X POST "$API/v1/pipelines/prostate-heatmap/schedule" \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: $(uuidgen)" \
-  -d '{
-        "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},
-        "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
-        "parameters": {"stride_fraction": 1.0},
-        "output_path": "out/a-heatmap-coarse.npz"
-      }'
-```
-
-A value the schema refuses, or a name the pipeline does not declare, is a `422`. The execution's `parameters` shows every value the run uses, defaults included.
-
----
-
-## Step 6: Run and Wait Instead
-
-`POST /v1/pipelines/<id>/run` takes the same body plus a deadline, holds the connection open and answers with the `result`. It stores nothing, retries nothing, and stops if you disconnect.
-
-```bash
-curl -X POST "$API/v1/pipelines/prostate-heatmap/run" \
-  -H "Content-Type: application/json" \
-  -d '{
-        "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},
-        "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
-        "output_path": "out/a-heatmap.npz",
-        "deadline_at": "'"$(date -u -d '+30 minutes' +%Y-%m-%dT%H:%M:%SZ)"'"
-      }'
-```
-
-The `date` call is GNU `date`. A `429` or `503` means the service is busy or a replica is still starting. Retry later, or schedule the run instead.
-
----
-
-## Next Steps
-
-- [HTTP API](../guides/http-api.md): every route, field, status and error code.
-- [Available Models and Pipelines](../available-models.md): what is in the catalog, and how to send one tile straight to a model.
-- [Adding a Model](../guides/adding-models.md) and [Adding a Pipeline](../guides/adding-pipelines.md): put your own into the catalog.
-- [Request Lifecycle](../architecture/request-lifecycle.md): what happens between the request and the file.
+- To deploy your own model, see [Adding New Models](../guides/adding-models.md).
+- To run a model over whole slides, see [Adding New Pipelines](../guides/adding-pipelines.md).
+- To configure scaling or memory settings, read the [Configuration Reference](../guides/configuration-reference.md).
+- For a comprehensive walkthrough of a production deployment, see the [Deployment Guide](../guides/deployment-guide.md).
+- To understand the internal architecture, explore the [Architecture Overview](../architecture/overview.md).

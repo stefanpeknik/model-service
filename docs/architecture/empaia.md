@@ -4,7 +4,7 @@ EMPAIA is a platform that runs pathology apps on slides and shows their results 
 
 ## What the Provider Is
 
-EMPAIA is a [provider](overview.md#providers): it decides where a run's inputs come from and where its result goes. Otherwise an EMPAIA job is a scheduled execution like any other, on the same runner and models and under the same capacity limits.
+EMPAIA is a [provider](overview.md#core-concepts-hierarchy): it decides where a run's inputs come from and where its result goes. Otherwise an EMPAIA job is a scheduled execution like any other, on the same runner and models and under the same capacity limits.
 
 The provider adds to the control plane (`src/model_service/providers/empaia/control_plane.py`):
 
@@ -74,28 +74,45 @@ Two deployments that share one EMPAIA installation need different `jesTarget` va
 
 ## One Job
 
-```mermaid
-sequenceDiagram
-    participant U as User or Workbench Daemon
-    participant J as Job Execution Service
-    participant C as Control plane (/v1/empaia)
-    participant S as Scheduler
-    participant R as Pipeline runner
-    participant A as App Service
-
-    U->>J: start a job of the app
-    J->>C: POST /v1/empaia/pipelines/{id} (app_api, job_id, access_token)
-    C->>A: read configuration, mode, standalone parameters, which inputs exist
-    C->>S: admit the execution (pipeline resolved with the job's parameters)
-    C-->>J: 202, Location /v1/empaia/executions/{execution}
-    S->>R: run the resolved pipeline
-    R->>A: locate the slide, read drawn shapes, report progress
-    R-->>S: output file in the job's workspace
-    S->>A: publish the output, then finalize the job
-    loop until a final status
-        J->>C: GET /v1/empaia/executions/{execution}
-        C-->>J: status
-    end
+```text
++--------------------------------------------------------------------+
+|                  User (viewer) or EMPAIA (trigger)                 |
+|                         start a job of the app                     |
++-------------------------------+------------------------------------+
+                                |
+                                v
++--------------------------------------------------------------------+
+|                    Job Execution Service (JES)                     |
++-------------------------------+------------------------------------+
+                                | POST /v1/empaia/pipelines/{id}
+                                | (app_api, job_id, access_token)
+                                v
++--------------------------------------------------------------------+
+|                    Control Plane (/v1/empaia)                      |
+|                                                                    |
+|  +---------------------------+  read configuration, mode,          |
+|  | Submission                |---------------------> App Service   |
+|  | (admit the execution)     |  parameters, inputs                 |
+|  +-------------+-------------+                                     |
+|                | 202, Location /v1/empaia/executions/{execution}   |
+|                |  (JES polls GET .../executions/{execution})       |
+|                v                                                   |
+|  +---------------------------+                                     |
+|  | Scheduler Worker          |                                     |
+|  +-------------+-------------+                                     |
++----------------+---------------------------------------------------+
+                 | run the resolved pipeline
+                 v
++--------------------------------------------------------------------+
+|  Pipeline Runner: locate the slide, read drawn shapes, report      |
+|  progress (App Service); write the output in the job's workspace   |
++----------------+---------------------------------------------------+
+                 | result
+                 v
++--------------------------------------------------------------------+
+|  Control Plane: publish the output to the App Service, then        |
+|  finalize the job                                                  |
++--------------------------------------------------------------------+
 ```
 
 ### Submission
@@ -173,7 +190,7 @@ A path that does not exist in the runner's pod is a retryable failure.
 
 When the run has succeeded, the control plane publishes its output file through the publisher recorded at admission:
 
-- `continuous_pixelmap` publishes a one-channel score grid as a pixelmap on the slide. Scores must be probabilities.
+- `continuous_pixelmap` publishes a one-channel score grid as a pixelmap on the slide. The pixelmap's range is [0, 1] and the publisher clips scores to it, so the grid should hold probabilities, not logits.
 - `primitive` publishes a `value` file as one `bool`, `integer`, `float` or `string`.
 
 Other value types have no publisher, so a pipeline whose output is an embedding table, regions or a multi-channel score grid cannot be offered in EMPAIA. Publishing a new EAD type means writing a publisher ([Writing a Component](../guides/writing-components.md#empaia-converters-and-publishers)).
@@ -182,18 +199,18 @@ Publication first reads and checks the file, then writes, and last finalizes the
 
 ## Failure Behaviour
 
-**A job that cannot be admitted** is refused at submission: 422 for a request that will never work, and 503 `scheduling_unavailable` when the App Service does not answer, so JES can try again.
+**A job that cannot be admitted** is refused at submission: 422 for a request that will never work, and 503 `scheduling_unavailable` with the message "EMPAIA AppService is temporarily unavailable" when the App Service does not answer or answers 429 or 5xx, so JES can try again.
 
 **A run that fails** is retried like any execution. When it fails for good or is cancelled, the control plane removes the job's workspace and reports the failure to the App Service, in at most 255 characters.
 
 **A publication that fails** is handled by what the App Service answered:
 
-| Answer to a write | Retried | Why |
-| --- | --- | --- |
-| 429 | yes, up to `PROVIDER_FINISH_ATTEMPTS` | Nothing was written. |
-| 5xx, a connection error or a timeout | no | The write may have been applied. Repeating it could publish the output twice. |
-| 401 or 403 | no | The job credential was rejected. |
-| another 4xx, or an unexpected answer | no | The request itself is wrong. |
+| Answer to a write | Retried |
+| --- | --- |
+| 429 | yes, up to `PROVIDER_FINISH_ATTEMPTS` |
+| 5xx, a connection error or a timeout | no: the write may have been applied |
+| 401 or 403 | no |
+| another 4xx, or an unexpected answer | no |
 
 A publication that is not retried fails the execution with `empaia_finish_failed`, and a partly written pixelmap can remain in EMPAIA. A publication interrupted after its first write, for example by a pod restart, fails the execution with `provider_finish_outcome_unknown`.
 
@@ -201,7 +218,7 @@ A publication that is not retried fails the execution with `empaia_finish_failed
 
 ## Enabling EMPAIA
 
-Turning EMPAIA on is a step of the [Deployment Guide](../guides/deployment-guide.md#step-4-enable-empaia-optional), every key is in the [Configuration Reference](../guides/configuration-reference.md#empaia-settings), and symptoms and fixes are in [Troubleshooting](../guides/troubleshooting.md#empaia-jobs).
+Turning EMPAIA on is a step of the [Deployment Guide](../guides/deployment-guide.md#enable-empaia-optional), every key is in the [Configuration Reference](../guides/configuration-reference.md#7-empaia-settings), and symptoms and fixes are in [Troubleshooting](../guides/troubleshooting.md#empaia-jobs).
 
 ## Related Guides
 

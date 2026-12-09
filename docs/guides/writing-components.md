@@ -1,8 +1,8 @@
-# Writing a Component
+# Writing Components
 
-Catalog files name components with `{use: <name>, …options}`. Check [Components](../reference/components.md) first. When a piece is missing, you write it as one class in one file under `src/components/`, with one test, and touch nothing in `src/model_service/`.
+This guide covers adding a component: the code that model and pipeline files name with `{use: <name>, …options}`. Check [Components](../reference/components.md) first. When a piece is missing, you write it as one class in one file under `src/components/`, with one test, and touch nothing in `src/model_service/`.
 
-You need a working checkout first. See [Development Setup](development.md).
+You need a working checkout first, see [Development Setup](development.md). Once the component is ready, name it in a catalog file as [Adding New Models](adding-models.md) or [Adding New Pipelines](adding-pipelines.md) describes.
 
 ## Pick the Kind and the Folder
 
@@ -102,9 +102,7 @@ A wrong declaration fails at import. An option needs nothing extra to be bound t
 
 ## How a Component Is Found
 
-`model_service.registry.default_registry()` imports every module in each kind's folder and registers each class that sets `name`. The scan fails, naming the fix, when a component sits in another kind's folder or directly in `src/components/`, shares a name within its kind, or still has the template's name.
-
-Modules whose name starts with `_` are skipped. Shared bases such as `transforms/_narrowing.py` live there.
+The registry imports every module in each kind's folder and registers each class that sets `name`, so there is nothing to register by hand. Modules whose name starts with `_` are skipped; shared bases such as `transforms/_narrowing.py` live there.
 
 ## `Transform` or `ItemTransform`
 
@@ -238,25 +236,16 @@ out = run_component(Softmax, logits)
 - `splitting.run_split(split, {"slide": path})`: cut the slide and load every position.
 - `FakeHandle(compute)`: a stand-in for a served model whose output is `compute(tile)`.
 
-## Regenerate and Run the Suite
+Then regenerate `docs/reference/`, which shows your component's docstring and options, and run the whole suite, as [Development Setup](development.md#check-your-change) describes.
 
-```bash
-PYTHONPATH=src uv run tools/generate.py
-uv run pytest
-```
-
-Commit what the generator writes; `tests/test_generated.py` fails until you do. Never edit `docs/reference/` by hand.
-
-Then name the component in a catalog file and check that file with `uv run pytest tests/catalog`.
-
-## Next Steps
+## Next Step
 
 A component is code, so deploying it needs new images. Continue with the [Deployment Guide](deployment-guide.md).
 
 ## Related Guides
 
 - [Development Setup](development.md)
-- [Adding a Model](adding-models.md)
-- [Adding a Pipeline](adding-pipelines.md)
+- [Adding New Models](adding-models.md)
+- [Adding New Pipelines](adding-pipelines.md)
 - [Deployment Guide](deployment-guide.md)
 - [Architecture Overview](../architecture/overview.md)
