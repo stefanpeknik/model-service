@@ -2,7 +2,7 @@
 
 This document outlines the models currently running on the Model Service. It provides the necessary details for SDK developers and clients to construct valid requests, including the endpoints, expected input formats, and output formats.
 
-A deployment picks what it runs with the chart values `models` and `pipelines`. The control plane lists what an instance runs with `GET /v1/models` and `GET /v1/pipelines`, see [HTTP API](guides/http-api.md).
+The control plane lists what an instance runs with `GET /v1/models` and `GET /v1/pipelines`, see [HTTP API](guides/http-api.md).
 
 ## Overview of Endpoints
 
@@ -95,4 +95,4 @@ Pipelines run a model over a whole slide and write one file. They run through th
 | `virchow2-embeddings` | `virchow2` | `embeddings`, an [`embedding_table`](reference/formats.md#embedding_table) (`.h5`) |
 | `prov-gigapath-embeddings` | `prov-gigapath` | `embeddings`, an `embedding_table` |
 
-Each pipeline reads a `slide`, analyses the tiles on tissue, and takes an optional `region_of_interest` and the parameters `stride_fraction` and `min_valid_fraction`. `prostate-heatmap` is also offered as an [EMPAIA app](architecture/empaia.md). [Models](reference/models.md) and [Pipelines](reference/pipelines.md) show every file in full.
+`prostate-heatmap` is also offered as an [EMPAIA app](architecture/empaia.md). [Models](reference/models.md) and [Pipelines](reference/pipelines.md) show every file in full.

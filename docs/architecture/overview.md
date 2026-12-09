@@ -75,7 +75,7 @@ The main components are:
 3. **Infrastructure Actors**:
    - **Controller**: Manages the control plane, API calls, and autoscaling (does not handle requests).
    - **HTTP Proxy**: Ingress point that routes requests to applications.
-4. **Serve Application (The Service Boundary)**: A standalone version of your code, including all its deployments and logic. Defined by an import path. Every model uses the same one, `model_service.model_host.serve:app` (the model host); the pipeline runner uses `model_service.composition.pipeline_runner:app`.
+4. **Serve Application (The Service Boundary)**: A standalone version of your code, including all its deployments and logic. Defined by an import path.
 5. **Serve Deployment (The Functional Unit)**: A managed group of replicas. It defines scaling rules (`num_replicas`, `num_cpus`) and versioning.
 6. **Replica (The Execution Unit)**: A single Ray actor process running the deployment code inside a Worker Node.
 7. **Control Plane**: A FastAPI service outside Ray, with PostgreSQL. It serves the public API (`/v1/...`), holds the catalog, runs synchronous pipeline runs and schedules durable ones (executions). See [HTTP API](../guides/http-api.md).
@@ -156,7 +156,7 @@ Pipeline runs add their own recovery on top, see [Request Lifecycle](request-lif
 ## Design Principles
 
 1. **Declarative Configuration**: Models, pipelines and infrastructure defined in YAML, checked as a whole before anything runs, assembled with Helm.
-2. **Separation of Concerns**: Components (Python), Models and Pipelines (catalog YAML), Infrastructure (K8s). The control plane never imports Ray.
+2. **Separation of Concerns**: Components (Python), Models and Pipelines (catalog YAML), Infrastructure (K8s).
 3. **Elastic Scaling**: Scale to zero when idle, scale up on demand.
 4. **Developer Experience**: Simple model implementation, easy local testing: a model is a YAML file with no serving code, and [`uv run pytest tests/catalog`](../guides/development.md#check-your-change) checks it.
 

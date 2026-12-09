@@ -26,8 +26,6 @@ Each base class in `src/components/_kinds/` documents the methods you write. Imp
 
 `src/components/_templates/` holds one file per kind: `loader.py`, `runtime.py`, `transform.py`, `item_transform.py`, `split.py`, `gather.py`, `converter.py`, `publisher.py`. Copy the one for your kind into its folder, rename the file, then replace `my_component`, `MyComponent` and the `<placeholders>`.
 
-Every template passes its kind's conformance suite as copied.
-
 ## Anatomy of a Component
 
 The smallest real component is `src/components/transforms/sigmoid.py`:

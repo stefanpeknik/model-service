@@ -32,8 +32,6 @@ They load `catalog/` on its own and once per environment folder, so a broken pat
 catalog/models/my-model.yaml:runtime.thread: unknown option `thread`. Options of `onnx`: fp16, optimization_level, tensorrt, threads, workspace_gib. Hint: did you mean `threads`?
 ```
 
-On a cluster the same errors name `catalog.json`, the file the chart merges the patches into; only this test names the patch file.
-
 After you change `catalog/`, `src/components/` or `src/components/value_types/`, regenerate the JSON Schemas in `catalog/.schemas/`, the schema line at the top of every catalog file, and `docs/reference/`, and commit the result with your change:
 
 ```bash

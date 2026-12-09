@@ -24,7 +24,7 @@ These values pick what a release deploys:
 - `pipelines` (`["*"]`): The same for `catalog/pipelines/`. Each pipeline's models must be deployed too. With none, the pipeline runner is not rendered.
 - `workers` (`[]`): File names (without `.yaml`) in the environment's `workers/` folder.
 
-A patch holds only the keys that differ on that cluster. Mappings merge key by key, any other value replaces, and `null` removes a key ([Adding New Models](adding-models.md#environment-patches)). A patch without a base file fails the render and the catalog load. `uv run pytest tests/catalog` checks every patch.
+A patch holds only the keys that differ on that cluster ([Adding New Models](adding-models.md#environment-patches)).
 
 ## 2. Application Definition
 
@@ -63,8 +63,8 @@ Main knobs in a model file, and the Serve option each becomes:
 - `serving.max_queued_requests` → `max_queued_requests`: Backpressure queue limit. Default 16 × `batching.max_size`.
 - `serving.min_replicas`, `serving.max_replicas`, `serving.target_ongoing_requests`, `serving.downscale_delay_s` → `autoscaling_config`: Min/max replicas (default 0 and 4), scale target (default half of `batching.max_size`, at least 1) and Ray's scale-down delay.
 - `resources.cpus`, `resources.gpus`, `resources.memory_gib` → `ray_actor_options`: CPU (default 1), GPU (default 0, fractions share one) and memory (required, in GiB) reservation per replica. A model without a GPU also requests the CPU marker resource ([4. Cluster and Worker Resources](#4-cluster-and-worker-resources)).
-- `batching.max_size`, `batching.wait_s`: The largest batch the runtime gets, and how long the model host waits for more tiles before it runs a smaller one. The host batches itself; these are not Serve options.
-- `serving.max_concurrent_runs`: Scheduled pipeline runs that may use the model at once. Default `controlPlane.perModelLimit`. The control plane counts these; it is not a Serve option.
+- `batching.max_size`, `batching.wait_s`: The largest batch the runtime gets, and how long the model host waits for more tiles before it runs a smaller one.
+- `serving.max_concurrent_runs`: Scheduled pipeline runs that may use the model at once. Default `controlPlane.perModelLimit`.
 
 Example serving block:
 
@@ -121,7 +121,7 @@ The chart has no default workers: each environment brings its own files. The exa
 - `cpu-workers`: CPU worker profile for the pipeline runner and CPU-only models.
 - `gpu-workers`: GPU worker profile (one GPU per worker).
 
-They are examples for other clusters, with that cluster's registry, proxy, claims and GPU type. Write your own files for the resources and scheduling behavior you need (for example GPU class, memory envelope, node selectors, tolerations, or custom network/proxy constraints). The [Deployment Guide](deployment-guide.md#worker-groups) lists what each file must contain.
+Write your own files for the resources and scheduling behavior you need (for example GPU class, memory envelope, node selectors, tolerations, or custom network/proxy constraints). The [Deployment Guide](deployment-guide.md#worker-groups) lists what each file must contain.
 
 Example worker group:
 
@@ -162,7 +162,7 @@ Images: `rayImage` (required, head and CPU workers) and `rayGpuImage` (GPU worke
 ## 5. Control Plane and Scheduler
 
 - `controlPlane.image.repository`, `controlPlane.image.tag` (tag required): The control plane (`Dockerfile.control-plane`). The repository defaults to the maintainers' registry: always set it to yours.
-- `controlPlane.replicas` (`2`): Control-plane pods. Each runs its own scheduler worker.
+- `controlPlane.replicas` (`2`): Control-plane pods.
 - `controlPlane.sharedStorage.existingClaim` (required): The claim with the shared volume.
 - `controlPlane.sharedStorage.mountPath` (`/mnt/data`): Where the control plane mounts it. Must equal the workers' mount path and lie within `sharedStorageRoots`.
 - `controlPlane.rayServeOrigin` (`""`): Base URL of Ray Serve. Empty derives `http://<release>-serve-svc.<namespace>.svc.cluster.local:8000`.
@@ -190,7 +190,7 @@ Set these only in the environment's untracked `secrets.yaml`.
 - `secrets.huggingface.token` (required): Goes to the Secret `<release>-huggingface`, key `token`. Required even when no deployed model is gated; any non-empty value works then.
 - `secrets.mlflow.username`, `secrets.mlflow.token`: With a username the chart creates `<release>-mlflow` (keys `username`, `token`), and the token is required.
 
-The two database values are read on the first install only. Once `<release>-db` exists (keys `postgres-password`, `database-url`, `provider-context-key`), its values win, and passing different ones fails the upgrade.
+The two database values are read on the first install only. Once `<release>-db` exists, its values win, and passing different ones fails the upgrade.
 
 Worker files decide which worker gets which credential: `HF_TOKEN`, `MLFLOW_TRACKING_USERNAME`, `MLFLOW_TRACKING_PASSWORD`.
 

@@ -198,9 +198,7 @@ The model host batches concurrent calls itself ([Batching](../architecture/batch
 | `max_size` | Maximum tiles to batch together before forcing inference | 16 | Larger = higher throughput, higher latency |
 | `wait_s` | How long to wait for more tiles before inferencing a smaller batch | 0.1 | Longer = better batching, higher latency |
 
-A batch runs once it holds `max_size` tiles, or after waiting `wait_s` seconds for more.
-
-The queue in front of each replica follows from `max_size` unless the model's `serving` block sets it: `max_ongoing_requests` defaults to 2 × `max_size` and `max_queued_requests` to 16 × `max_size` ([Configuration Reference](configuration-reference.md#3-deployment-level-tuning)). A pipeline run keeps at least its largest model's `max_size` tiles in flight, so batches can fill.
+The queue limits per replica follow from `max_size`, see [Configuration Reference](configuration-reference.md#3-deployment-level-tuning).
 
 ### Tuning Strategy
 

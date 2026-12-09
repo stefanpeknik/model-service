@@ -280,8 +280,6 @@ kubectl exec -n <namespace> deployment/<release>-postgres -- \
 
 3. Deploy, run one pipeline per changed model, then resume submissions.
 
-Database migrations run when the control plane starts and only go forward.
-
 ## Rollback and Recovery
 
 RayService is a CRD, so typical Kubernetes rollout commands are not the main recovery path. Use state inspection and re-apply a known-good spec.
@@ -299,10 +297,6 @@ kubectl logs -n <namespace> -l ray.io/node-type=head --tail=200
 ### Pod resources vs replica resources
 
 A model with `resources: {cpus: 4}` cannot schedule onto workers that expose fewer allocatable CPUs. If replicas remain pending, verify worker pod requests/limits and the `resources` of the models and the pipeline runner match. Ray does not enforce `memory_gib`: the pod's memory limit must exceed the sum of the replicas Ray may place on it plus Ray's overhead.
-
-### Image tag cache
-
-With `pullPolicy: IfNotPresent`, a node that already has a tag keeps running it. If you push new code under the same tag, nodes may run the old image. Use a new tag per build.
 
 ### The caches only grow
 

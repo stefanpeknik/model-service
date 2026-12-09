@@ -4,7 +4,7 @@ Batching in Model Service is a **replica-local request coalescing** mechanism.
 
 It improves throughput when your model can process multiple inputs more efficiently together (common for GPU inference).
 
-The model host uses its own batcher (`src/model_service/model_host/batching.py`) instead of Ray Serve's `@serve.batch`, with the same collect, flush and scatter behaviour. Every model is batched; a model file only sets the limits.
+Every model is batched; a model file only sets the limits.
 
 ## Where batching happens
 

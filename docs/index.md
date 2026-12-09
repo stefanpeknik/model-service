@@ -105,9 +105,6 @@ Generated from the code by `tools/generate.py`.
 - Deployment (Ray Serve): scalable unit running one part of model code.
 - Replica: one running instance of a deployment.
 - Worker group: pool of Ray worker pods with its own resource profile.
-- Catalog: the model and pipeline files in `catalog/`.
-- Component: a class in `src/components/` that a catalog file names with `use:`.
-- Control plane: the HTTP service outside Ray that schedules pipeline runs.
 
 The full list of terms is in the [Glossary](glossary.md).
 

@@ -58,7 +58,7 @@ Scheduled runs wait in PostgreSQL, not in Ray.
 - **Config**: `controlPlane.maxConcurrentExecutions` in the chart values; `serving.max_concurrent_runs` in a model file, or `controlPlane.perModelLimit` for a model file without that key.
 - **Behavior**:
   - One control-plane replica runs up to `controlPlane.maxConcurrentExecutions` attempts at once, deliveries included.
-  - A processing attempt needs a free slot for every model its pipeline calls. A pipeline without a model is counted under its own ID, with `controlPlane.perModelLimit` slots.
+  - A processing attempt needs a free slot for every model its pipeline calls.
   - Synchronous runs take no slot.
   - The queue itself is unbounded: an execution stays `queued` until a slot is free or its deadline passes.
 
@@ -94,7 +94,7 @@ Set `max_concurrent_runs` to the number of whole-slide runs a model's replicas s
 
 With `min_replicas: 0` the runner and every model start from nothing, and a GPU worker may need minutes. A scheduled run waits for that in the scheduler queue.
 
-Before each attempt the control plane asks the pipeline runner whether it is ready, and the runner asks each model `describe()` (waiting up to `model_wait_seconds`). Each request makes Ray start a replica. When no replica answers in time, or the runner's queue is full, the execution goes back to `queued` without counting the attempt and frees its slot. The next try comes after a backoff that doubles from `controlPlane.initialBackoffSeconds` up to `controlPlane.maximumBackoffSeconds`, or after the refusal's `Retry-After` if longer.
+Before each attempt the control plane asks the pipeline runner whether it is ready, and the runner asks each model `describe()` (waiting up to `model_wait_seconds`). When no replica answers in time, or the runner's queue is full, the execution goes back to `queued` without counting the attempt and frees its slot. The next try comes after a backoff that doubles from `controlPlane.initialBackoffSeconds` up to `controlPlane.maximumBackoffSeconds`, or after the refusal's `Retry-After` if longer.
 
 This repeats until a replica answers or the deadline passes. Each round is logged as `execution requeued` with the reason.
 

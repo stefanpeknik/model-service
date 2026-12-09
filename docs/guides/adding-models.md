@@ -57,9 +57,7 @@ Do not start from an empty file. Copy the closest model file in `catalog/models/
 - **Virchow2 embedding**: `virchow2.yaml`. Hugging Face, `timm`, two vectors per tile.
 - **Prov-GigaPath embedding**: `prov-gigapath.yaml`. Hugging Face, `timm`, one vector per tile.
 
-The weights of `prostate-classifier-1` and `episeg-1` live on the authors' MLflow server and are not public. Leave these models out of your deployment, or point their `loader` at your own copy with an [environment patch](#environment-patches). `virchow2` and `prov-gigapath` come from gated Hugging Face repositories: they need a token from an account that accepted each model's terms.
-
-[Models](../reference/models.md) shows each of them in full.
+[Models](../reference/models.md) shows each of them in full. Which of their weights you can reach is in the [Deployment Guide](deployment-guide.md#step-2-create-or-update-the-environment).
 
 ## Model File
 
@@ -115,7 +113,7 @@ output: {type: embedding, summaries: [global, local_mean], shape: [2, 1280]}
 
 ### `batching`
 
-The model host collects concurrent requests into one batch and runs the runtime once over it. A batch runs when it holds `max_size` items, or after waiting `wait_s` seconds for more. Both keys are required. See [Batching](../architecture/batching.md).
+A batch runs when it holds `max_size` items, or after waiting `wait_s` seconds for more. Both keys are required. See [Batching](../architecture/batching.md).
 
 ### `resources` and `serving`
 
@@ -126,10 +124,6 @@ Leave `serving` out until you have a reason to set it. Its keys are `min_replica
 ### Digest
 
 Every model has a digest, a SHA-256 of `loader`, `runtime`, `pre`, `post`, `input`, `output` and `batching.max_size`. A run fails with `model_contract_mismatch`, which is retried, when the running replica's digest differs from the one the run was admitted with; you see this while a deploy rolls out. After a digest change a TensorRT model builds its engine again, so the first start is slow.
-
-### Application binding
-
-Every model deploys the same import path, `model_service.model_host.serve:app`, with its resolved model file in `user_config`. You don't write it: the chart adds one Serve application per deployed model file, as the [Configuration Reference](configuration-reference.md) describes.
 
 ### Using Foundation Models from Your Model
 
@@ -198,8 +192,6 @@ One run reports every mistake in every file and every environment's patches. It 
 ## Next Step
 
 After the model file is ready, continue with the [Deployment Guide](deployment-guide.md). A new model file needs a `helm upgrade` and no new image. Check that `models` in your environment's `values.yaml` includes it: `["*"]`, the chart's default, deploys every catalog file.
-
-A changed model file reconfigures the model's running replicas, which load the weights again; a `resources` change replaces them. The control plane and the Ray cluster don't restart.
 
 With `min_replicas` at 0 the first request starts a replica, which downloads the weights and, with TensorRT, builds an engine. That can take minutes. To send it one tile, see [Available Models & Endpoints](../available-models.md).
 

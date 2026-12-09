@@ -121,7 +121,7 @@ kubectl logs -n <namespace> -l ray.io/node-type=worker --tail=500
 
 - The model loaded into memory + the input batch size exceeds the container's memory limit.
 - **Physical vs Logical Mismatch**: Ray was told the replica needs 2GB, so it scheduled it on a node, but the actual Python process used 4GB, causing Kubernetes to kill it.
-- The control plane passes its 512 MiB default limit. With EMPAIA it builds the pixelmap from each score grid.
+- The control plane passes its 512 MiB default limit.
 
 ### Fix
 

@@ -106,7 +106,7 @@ Ray provides a dashboard for visual monitoring. To access it, forward the port t
 kubectl port-forward -n <namespace> svc/<release>-head-svc 8265:8265
 ```
 
-Open a web browser and navigate to `http://127.0.0.1:8265`. Your models are ready when their Serve applications display a **RUNNING** status. Models scale to zero by default, so a replica starts with the first request.
+Open a web browser and navigate to `http://127.0.0.1:8265`. Your models are ready when their Serve applications display a **RUNNING** status.
 
 ---
 

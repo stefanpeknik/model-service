@@ -133,19 +133,14 @@ flowchart TD
 
 **Component**: Control plane.
 
-1.  **Resolve**: The control plane resolves the pipeline with the request's `parameters` into a resolved document: every value written out, the declaration and digest of each model, and a digest of the whole.
-2.  **Check**: Unknown inputs, missing required inputs and a deadline in the past are refused with `422`.
-3.  **Store** (scheduled run only): The execution is stored as `queued` with the resolved document and a deadline. Idempotency keys, timeouts and path rules are in the [HTTP API](../guides/http-api.md#step-2-schedule-a-run).
+1.  **Check**: Unknown inputs, missing required inputs and a deadline in the past are refused with `422`.
+2.  **Store** (scheduled run only): The execution is stored as `queued` with the resolved document and a deadline. Idempotency keys, timeouts and path rules are in the [HTTP API](../guides/http-api.md#step-2-schedule-a-run).
 
 Every attempt sends the stored document, whatever the catalog holds by then.
 
 ### 2. Attempts (Scheduler Worker)
 
 **Component**: Scheduler worker, one per control-plane replica.
-
-1.  **Claim**: The worker claims an execution whose models have a free capacity slot ([Scheduler Capacity](queues-and-backpressure.md#3-scheduler-capacity-controlplanepermodellimit-controlplanemaxconcurrentexecutions)), counting one attempt.
-2.  **Dispatch**: The worker sends the stored document to the pipeline runner and holds the claim while the runner works.
-3.  **Settle**: The worker stores the result, requeues the run (with a backoff after a retryable failure, without counting the attempt when no runner was free), or marks it `failed`.
 
 An execution moves through these statuses:
 
@@ -161,16 +156,15 @@ stateDiagram-v2
     running --> cancelled: cancel
 ```
 
-A run past its deadline fails with `execution_deadline_exceeded`. A cancelled run's attempt can no longer settle.
+A run past its deadline fails with `execution_deadline_exceeded`.
 
 ### 3. Pipeline Run (Pipeline Runner)
 
-**Component**: `pipeline-runner` Serve application. It holds no catalog; the request brings the resolved document.
+**Component**: `pipeline-runner` Serve application.
 
-1.  **Read the document back**: The runner rebuilds the pipeline from the document and refuses a digest mismatch.
-2.  **Ask each model what it runs**: The runner calls `describe()` on every model and waits up to `model_wait_seconds` for an answer. No answer in time sends the run back as `429` `model_not_ready`. A digest or weights revision other than the document's is the retryable `model_contract_mismatch`.
-3.  **Open the inputs**: The provider turns each input into a local file.
-4.  **Run the stages**: A split cuts one item into tiles, the tiles flow through the stage's transforms and model, and a gather collects the results for the next stage. A bounded number of tiles is in flight ([Tiles in Flight per Run](queues-and-backpressure.md#5-tiles-in-flight-per-run-max_concurrent_tasks)).
+1.  **Ask each model what it runs**: The runner calls `describe()` on every model and waits up to `model_wait_seconds` for an answer. No answer in time sends the run back as `429` `model_not_ready`. A digest or weights revision other than the document's is the retryable `model_contract_mismatch`.
+2.  **Open the inputs**: The provider turns each input into a local file.
+3.  **Run the stages**: A split cuts one item into tiles, the tiles flow through the stage's transforms and model, and a gather collects the results for the next stage. A bounded number of tiles is in flight ([Tiles in Flight per Run](queues-and-backpressure.md#5-tiles-in-flight-per-run-max_concurrent_tasks)).
 
 ### 4. Model Calls
 
@@ -186,8 +180,7 @@ Each tile is one `infer()` call and follows the model-call path above, from [ste
 **Component**: Pipeline runner, then the control plane's provider.
 
 1.  **Write**: The runner writes the final item atomically. A failed run leaves the destination as it was.
-2.  **Answer**: The result names the output file and what `describe()` reported for each model.
-3.  **Deliver** (scheduled run only): The result is stored, then the provider delivers it: shared storage moves the file to `output_path`; EMPAIA publishes it to the App Service. A failed delivery is retried without running the pipeline again.
+2.  **Deliver** (scheduled run only): The result is stored, then the provider delivers it: shared storage moves the file to `output_path`; EMPAIA publishes it to the App Service. A failed delivery is retried without running the pipeline again.
 
 Delivery is at least once: the pipeline may run again from the first tile, but the execution ends with one result at one path.
 
@@ -215,8 +208,6 @@ This is where `max_queued_requests` applies (`serving.max_queued_requests` for a
 
 - If replicas are busy (because of per-replica concurrency limits), the request waits here.
 - If the queue grows beyond `max_queued_requests`, the request is rejected (client-visible backpressure).
-
-The pipeline runner's model calls wait in the same kind of queue, inside the runner replica.
 
 ### 2. Routing / replica selection
 
