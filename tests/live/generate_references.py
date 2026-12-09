@@ -209,8 +209,16 @@ def record_run(args: argparse.Namespace) -> None:
                 "output_path": output,
                 "deadline_at": deadline.isoformat(),
             }
+            started = time.monotonic()
             response = post_run(client, case.pipeline, body, deadline)
-            print(case.pipeline, name, response.status_code, response.text[:500])
+            elapsed = time.monotonic() - started
+            print(
+                case.pipeline,
+                name,
+                response.status_code,
+                f"{elapsed:.1f}s",
+                response.text[:500],
+            )
             response.raise_for_status()
 
 
