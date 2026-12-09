@@ -6,7 +6,7 @@ If you are new to the project, start here and then follow the links to the deepe
 
 ## Overview
 
-Problem solved: run models and whole-slide pipelines, both YAML files in `catalog/`, as Ray Serve applications behind one HTTP API, while preserving clean service boundaries and independent scaling.
+Problem solved: route HTTP inference requests to multiple Ray Serve applications and run whole-slide pipelines, while preserving clean service boundaries and independent scaling.
 
 The diagram below summarizes the control plane outside Ray, the head-node Serve infrastructure and the worker-node execution plane used in this project.
 
@@ -107,13 +107,7 @@ The main components are:
 
 Models and pipelines are YAML files in `catalog/models/` and `catalog/pipelines/`, built from components in `src/components/`. See [Adding New Models](../guides/adding-models.md), [Adding New Pipelines](../guides/adding-pipelines.md) and [Writing Components](../guides/writing-components.md).
 
-The Helm chart reads the files the values `models` and `pipelines` select, applies the environment's [patches](../guides/adding-models.md#environment-patches), and renders:
-
-- One Serve application per model at `/<model-id>`, with the model's patched file in its `user_config` ([Configuration Reference](../guides/configuration-reference.md#2-application-definition)).
-- The `pipeline-runner` application at `/pipelines`, when any pipeline is selected. It holds no catalog: each request carries the pipeline already resolved.
-- A ConfigMap with the whole catalog, `catalog.json`, which the control plane reloads in place when it changes.
-
-A catalog change needs a chart upgrade but no image build, and the control plane and the Ray cluster keep running. A changed model file changes that application's `user_config`, so its replicas build a new model host and load the weights again. A changed `resources` block replaces the model's replicas.
+The Helm chart renders one Serve application per selected model at `/<model-id>` and a `pipeline-runner` application at `/pipelines`, and gives the control plane the whole catalog. How the chart turns model files into applications is in the [Configuration Reference](../guides/configuration-reference.md#2-application-definition).
 
 ### Internal Mechanisms
 
@@ -174,21 +168,14 @@ Ray Serve is designed to be resilient to failures:
 - **Controller Failure**: If the Controller itself fails, Ray (via GCS) restarts it. Autoscaling pauses during downtime but resumes upon recovery.
 - **Node Failure**: KubeRay (managing the cluster) detects node failures and provisions new pods. Ray Serve then eventually schedules actors on the new nodes.
 
-Pipeline runs add their own recovery on top:
-
-- **Model Call Failure**: The pipeline runner tries each model call three times, then fails the run with `model_failed`.
-- **Runner or Ray Failure**: A scheduled run's attempt is retried from the first tile, up to the configured number of attempts. A synchronous caller has to call again.
-- **Control-Plane Failure**: The lease of a running attempt expires, and another control-plane replica starts a new attempt.
-- **PostgreSQL Outage**: Running attempts continue. New scheduled runs are refused with `503` `scheduling_unavailable`.
-
-Delivery of scheduled runs is at least once. See [Request Lifecycle](request-lifecycle.md#pipeline-run-path).
+Pipeline runs add their own recovery on top, see [Request Lifecycle](request-lifecycle.md#what-a-deploy-or-a-lost-replica-does-to-a-run).
 
 ## Design Principles
 
 1. **Declarative Configuration**: Models, pipelines and infrastructure defined in YAML, checked as a whole before anything runs, assembled with Helm.
 2. **Separation of Concerns**: Components (Python), Models and Pipelines (catalog YAML), Infrastructure (K8s). The control plane never imports Ray.
 3. **Elastic Scaling**: Scale to zero when idle, scale up on demand.
-4. **Developer Experience**: A model is a YAML file with no serving code, and `uv run pytest tests/catalog` checks it locally. See [Development Setup](../guides/development.md).
+4. **Developer Experience**: Simple model implementation, easy local testing: a model is a YAML file with no serving code, and [`uv run pytest tests/catalog`](../guides/development.md#check-your-change) checks it.
 
 ## Metrics & Debugging
 

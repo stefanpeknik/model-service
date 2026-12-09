@@ -17,7 +17,7 @@ Overview: one ingress can expose multiple model routes, each backed by its own S
                                 |
                                 v
 +--------------------------------------------------------------------+
-|                       K8s Service / Ingress                        |
+|                  K8s Service (<release>-serve-svc)                 |
 +-------------------------------+------------------------------------+
                                 |
                                 v
@@ -123,7 +123,7 @@ When a slot is available:
 1.  **Receive**: The Worker process hosting the Replica actor receives the message.
 2.  **Deserialization**:
     - **Small Data**: Unpickled directly from the message.
-    - **Large Data**: If the request payload is large, it may be retrieved from the **Plasma Object Store** (shared memory).
+    - **Large Data**: Large payloads (tiles and score maps the pipeline runner sends and receives) go through the object store; size it with `object-store-memory` in the worker file.
 3.  **Asyncio Loop**: The request enters the actor's entrypoint: the `POST /` route for raw inference, or the `infer()` handle method for the pipeline runner. Every model runs the same model host.
 4.  **Replica Concurrency Limit**: The replica will not run more than `max_ongoing_requests` concurrently. Requests beyond that should not be dispatched to this replica; instead they remain queued at the caller-side handle.
 5.  **Input Check and Preprocessing**: The value is checked against the model's `input`, and the `pre` transforms run on it alone.
@@ -210,21 +210,17 @@ A pipeline run enters through the control plane, not through a model's route. Th
 
 1.  **Resolve**: The control plane resolves the pipeline with the request's `parameters` into a resolved document: every value written out, the declaration and digest of each model, and a digest of the whole.
 2.  **Check**: Unknown inputs, missing required inputs and a deadline in the past are refused with `422`.
-3.  **Store** (scheduled run only): An existing execution with the same idempotency key is returned. Otherwise the deadline is set (now plus the requested or default timeout, capped at the maximum), the provider checks the inputs and the output path, and the execution is stored as `queued` with the resolved document.
+3.  **Store** (scheduled run only): The execution is stored as `queued` with the resolved document and a deadline. Idempotency keys, timeouts and path rules are in the [HTTP API](../guides/http-api.md#step-2-schedule-a-run).
 
 Every attempt sends the stored document, whatever the catalog holds by then.
 
 ### 2. Attempts (Scheduler Worker)
 
-**Component**: Scheduler worker, one per control-plane replica, polling every `WORKER_POLL_SECONDS`.
+**Component**: Scheduler worker, one per control-plane replica.
 
-1.  **Claim**: The worker claims an execution whose models have a free capacity slot ([Scheduler Capacity](queues-and-backpressure.md#3-scheduler-capacity-max_concurrent_executions-max_concurrent_runs)). The claim counts one processing attempt and writes a lease of `LEASE_SECONDS` with a fresh fencing token.
-2.  **Dispatch**: The worker asks `GET /pipelines/ready`, then sends the stored document to `POST /pipelines/`, and renews the lease while the runner works.
-3.  **Settle**: The worker writes the outcome:
-    - a result: stored, and the provider's finish becomes due;
-    - no ready replica, or the runner's queue is full: back to `queued`, attempt not counted ([Backpressure Flow](queues-and-backpressure.md#backpressure-flow));
-    - a retryable failure: back to `queued` with a backoff doubling from `INITIAL_BACKOFF_SECONDS` to `MAXIMUM_BACKOFF_SECONDS`, until `PROCESSING_ATTEMPTS` are used up;
-    - a final failure, or a retryable one on the last attempt: `failed`, with that failure's code.
+1.  **Claim**: The worker claims an execution whose models have a free capacity slot ([Scheduler Capacity](queues-and-backpressure.md#3-scheduler-capacity-controlplanepermodellimit-controlplanemaxconcurrentexecutions)), counting one attempt.
+2.  **Dispatch**: The worker sends the stored document to the pipeline runner and holds the claim while the runner works.
+3.  **Settle**: The worker stores the result, requeues the run (with a backoff after a retryable failure, without counting the attempt when no runner was free), or marks it `failed`.
 
 An execution moves through these statuses:
 
@@ -236,9 +232,7 @@ queued or running --deadline passed--> failed
 queued or running --cancel-----------> cancelled
 ```
 
-- **A lease is a time-limited claim.** A worker that stops renewing loses it, and the work is requeued, or fails with `processing_attempts_exhausted` when no attempt is left.
-- **The fencing token guards every write**, so a worker that returns after its lease expired cannot overwrite the attempt that replaced it.
-- **Deadlines and cancellation**: A maintenance pass fails executions past their deadline with `execution_deadline_exceeded`. Cancelling removes the lease, so the running attempt can no longer settle.
+A run past its deadline fails with `execution_deadline_exceeded`. A cancelled run's attempt can no longer settle.
 
 ### 3. Pipeline Run (Pipeline Runner)
 
@@ -262,21 +256,18 @@ Each tile is one `infer()` call and follows the model-call path above, from [ste
 
 **Component**: Pipeline runner, then the control plane's provider.
 
-1.  **Write**: The runner writes the final item into a staging directory (for a scheduled run, below the execution's `.attempts/` directory) and moves it into place with one rename. A failed run leaves the destination as it was.
+1.  **Write**: The runner writes the final item atomically. A failed run leaves the destination as it was.
 2.  **Answer**: The result names the output file and what `describe()` reported for each model.
-3.  **Deliver** (scheduled run only): The result is stored, then the provider's finish delivers it: shared storage moves the file to `output_path` and removes `.attempts/`; EMPAIA publishes it to the App Service. A failed delivery is retried up to `PROVIDER_FINISH_ATTEMPTS` times without running the pipeline again. A run cancelled after the move already happened keeps its file at `output_path`.
+3.  **Deliver** (scheduled run only): The result is stored, then the provider delivers it: shared storage moves the file to `output_path`; EMPAIA publishes it to the App Service. A failed delivery is retried without running the pipeline again.
 
 Delivery is at least once: the pipeline may run again from the first tile, but the execution ends with one result at one path.
 
 ### What a Deploy or a Lost Replica Does to a Run
 
-| What goes away | Synchronous run | Scheduled run |
-| --- | --- | --- |
-| A model replica | Calls in flight are repeated. If they keep failing, `503` `model_failed`. | The same inside the attempt. A failed attempt is retried. |
-| The runner replica | `503` `pipeline_runner_unavailable`. Call again. | The attempt fails as `run_outcome_unknown` and is retried from the first tile. |
-| The control-plane replica holding the request | The run is abandoned. Call again. | The lease expires after at most `LEASE_SECONDS`, and another replica starts a new attempt. |
-| PostgreSQL, briefly | Not affected. | The attempt continues. New requests get `503` `scheduling_unavailable`. |
-| The whole Ray cluster, as in an upgrade | Fails as above. | Attempts in flight are retried. Waiting for new replicas costs no attempt. |
+- **A model replica**: calls in flight are repeated. If they keep failing, a synchronous run gets `503` `model_failed`; a scheduled attempt fails and is retried.
+- **The runner replica**: a synchronous run gets `503` `pipeline_runner_unavailable`; call again. A scheduled attempt fails as `run_outcome_unknown` and is retried from the first tile.
+- **The control-plane replica holding the request**: a synchronous run is abandoned; call again. A scheduled run's claim expires and another replica starts a new attempt.
+- **The whole Ray cluster, as in an upgrade**: synchronous runs fail as above. Scheduled attempts in flight are retried, and waiting for new replicas costs no attempt.
 
 A catalog change that alters a model's digest fails executions admitted before it with `model_contract_mismatch`. Let the queue drain first, see the [Deployment Guide](../guides/deployment-guide.md#step-6-update-safely).
 
@@ -318,16 +309,10 @@ Every model host batches: requests assigned to the replica enter a **batching bu
 This buffer is flushed when either:
 
 - it reaches `batching.max_size`, or
-- `batching.wait_s` elapses while the batcher waits for more
+- `batching.wait_s` elapses since the first buffered request
 
 This buffer is not controlled by `max_queued_requests` (that limit is caller-side).
 
-### 5. Pipeline-run stages
-
-A pipeline run waits in three more places before its tiles reach stage 1:
-
-- **Scheduler queue**: scheduled runs wait in PostgreSQL until a capacity slot is free for every model they call.
-- **Pipeline runner queue**: the `pipeline-runner` deployment's own `max_ongoing_requests` and `max_queued_requests`; a full queue refuses the run with `429`.
-- **Tiles in flight**: one run keeps a bounded number of tiles in flight at once.
+A pipeline run also waits in the scheduler queue, the pipeline runner's queue and its own tile limit; see [Queues and backpressure](queues-and-backpressure.md#simplified-queue-model).
 
 **[Queues and backpressure](queues-and-backpressure.md)** explains specifically how `max_ongoing_requests` and `max_queued_requests` interact.

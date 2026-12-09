@@ -26,7 +26,7 @@ batching: {max_size: 256, wait_s: 0.05}
 ```
 
 - `max_size`: upper bound for how many requests are grouped into one batch execution
-- `wait_s`: maximum time to wait for more requests before flushing a smaller batch
+- `wait_s`: maximum time to wait (since the first queued item) before flushing a smaller batch
 
 The runtime must return **one result per input** (same batch length, same order); the host checks the row count.
 
@@ -52,9 +52,7 @@ Each buffered entry stores:
 The buffer is flushed when either condition becomes true:
 
 - **Size trigger**: buffer length reaches `max_size`
-- **Time trigger**: `wait_s` elapses while the flush loop waits for more
-
-The wait restarts on each pass of the flush loop, so tiles left over after a full batch wait a fresh `wait_s` unless enough arrive to fill another batch. Under load the next batch fills while one runs: the replica accepts up to `max_ongoing_requests` tiles (twice `max_size` by default), and those that arrive during a run are waiting when it ends.
+- **Time trigger**: `wait_s` elapses since the **first** item currently in the buffer
 
 This is why batching can increase latency at low QPS: a request may wait up to `wait_s` for more arrivals.
 

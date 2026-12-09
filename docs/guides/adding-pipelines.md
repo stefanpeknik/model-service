@@ -101,10 +101,8 @@ A caller sends values by name in a run request's `parameters`, see [HTTP API](ht
 
 `output` is one snake_case name, such as `heatmap`, under which callers find the file in a run's result. The last step must give one item whose value type has a data format: a gather comes last, or a step after it that keeps one item.
 
-| Gather | Value type | Data format | File |
-| --- | --- | --- | --- |
-| `stitch` | `scores` | `score_grid` | `.npz` |
-| `stack` | `table` | `embedding_table` | `.h5` |
+- `stitch` gives `scores`, written as a `score_grid` `.npz` file.
+- `stack` gives `table`, written as an `embedding_table` `.h5` file.
 
 [Data Formats](../reference/formats.md) describes each file and how to read it.
 
@@ -112,11 +110,9 @@ A caller sends values by name in a run request's `parameters`, see [HTTP API](ht
 
 You don't list inputs in the file. Every run gives a `slide`, and the steps declare what else they read:
 
-| Input | Read by | Required |
-| --- | --- | --- |
-| `slide` | every pipeline | always |
-| `region_of_interest` | `roi` | only with `roi`'s option `required: true` |
-| `tissue_mask` | `mask_input` | always, when the step is present |
+- `slide`: read by every pipeline, always required.
+- `region_of_interest`: read by `roi`, required only with `roi`'s option `required: true`.
+- `tissue_mask`: read by `mask_input`, required whenever the step is present.
 
 `region_of_interest` is a GeoJSON file in the `regions` data format. `tissue_mask` is a pyramidal image over the whole slide in which any non-zero pixel means keep.
 

@@ -27,7 +27,7 @@ Use this documentation when:
 Depending on your goal, you will either run a pre-built model or pipeline or deploy a new one:
 
 1. **Run an existing model or pipeline**
-   If the model you need is already in [Available Models](available-models.md), you just install the Helm chart.
+   If the model you need is already in [Available Models](available-models.md), you build the images, create an environment, and install the chart.
    _Action:_ Go to [Quick Start](get-started/quick-start.md).
 
 2. **Deploy a new model or pipeline**
@@ -96,7 +96,7 @@ Generated from the code by `tools/generate.py`.
 ## Important Notes
 
 - Use a dedicated test release name (for example `model-service-<test>`) while experimenting.
-- Keep default worker profiles unless you need specific hardware or scheduling behavior.
+- Start from an example worker profile in `deploy/helm/environments/` and change it only for specific hardware or scheduling behavior.
 - Tune model and pipeline settings first, worker templates second.
 
 ## Glossary

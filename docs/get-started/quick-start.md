@@ -42,7 +42,7 @@ Applications are not listed by hand. Every file in `catalog/models/` becomes one
 ```yaml
 environment: my-cluster
 models: ["*"]
-pipelines: [prostate-heatmap]
+pipelines: [virchow2-embeddings]
 workers: [cpu, gpu]
 # ...
 ```
@@ -52,7 +52,7 @@ workers: [cpu, gpu]
 - `environment`: The folder under `deploy/helm/environments/` this release uses.
 - `models`, `pipelines`: `["*"]` for every catalog file, or a list of IDs.
 - `workers`: File names in the environment's `workers/` folder, one per Ray worker group.
-- The rest of the file sets the images, the storage and the control plane. `secrets.yaml` holds the Hugging Face token and, where needed, MLflow credentials.
+- The rest of the file sets the images, the storage and the control plane. `secrets.yaml` holds the Hugging Face token and, where needed, MLflow credentials. Virchow2 is gated on Hugging Face: the token's account must have accepted its terms.
 
 The folders already under `deploy/helm/environments/` are examples for other clusters. Create your own as described in the [Deployment Guide](../guides/deployment-guide.md#step-2-create-or-update-the-environment).
 
@@ -63,12 +63,12 @@ The folders already under `deploy/helm/environments/` are examples for other clu
 To deploy the service, run Helm:
 
 ```bash
-helm upgrade --install model-service deploy/helm -n <namespace> \
+helm upgrade --install <release> deploy/helm -n <namespace> \
   -f deploy/helm/environments/<environment>/values.yaml \
   -f deploy/helm/environments/<environment>/secrets.yaml
 ```
 
-Use a dedicated test release name so test actions do not affect the main deployment. The commands below call it `<release>`.
+Use a dedicated test release name (for example `model-service-<test>`) so test actions do not affect the main deployment.
 
 This command automates the deployment process by compiling your Helm templates and applying the final manifest to the Kubernetes cluster. Besides the RayService, it creates the control plane and its PostgreSQL database.
 
@@ -118,18 +118,7 @@ To communicate with the model from your local machine, forward the Serve port:
 kubectl port-forward -n <namespace> svc/<release>-serve-svc 8000:8000
 ```
 
-You can now send HTTP requests to `http://localhost:8000/prostate-classifier-1/`. The route takes one LZ4-compressed tile with its shape in the `x-input-shape` header and answers with the model's output in the same form. This sends a black 512 × 512 tile:
-
-```bash
-head -c 786432 /dev/zero > tile.raw
-lz4 -c tile.raw \
-  | curl -sS -X POST http://localhost:8000/prostate-classifier-1/ \
-      -H "x-input-shape: 3,512,512" --data-binary @- \
-  | lz4 -d -c > score.raw
-od -A n -t f4 score.raw
-```
-
-The first request starts a replica and can take minutes. [Raw Inference](../available-models.md#request-format) describes the route.
+You can now send HTTP requests to `http://localhost:8000/virchow2/`. [Request Format](../available-models.md#request-format) describes the route. Virchow2 needs a GPU worker, and the first request starts a replica, which can take minutes.
 
 Whole slides go through a pipeline, which the control plane schedules. Forward its port:
 
@@ -137,20 +126,20 @@ Whole slides go through a pipeline, which the control plane schedules. Forward i
 kubectl port-forward -n <namespace> svc/<release>-control-plane 8080:8080
 ```
 
-Schedule one run of `prostate-heatmap` on a slide on the shared volume, below a root listed in `sharedStorageRoots`:
+Schedule one run of `virchow2-embeddings` on a slide on the shared volume, below a root listed in `sharedStorageRoots`:
 
 ```bash
-curl -X POST http://localhost:8080/v1/pipelines/prostate-heatmap/schedule \
+curl -X POST http://localhost:8080/v1/pipelines/virchow2-embeddings/schedule \
   -H "Content-Type: application/json" \
   -H "Idempotency-Key: $(uuidgen)" \
   -d '{
         "inputs": {"slide": {"kind": "shared_path", "path": "slides/a.mrxs"}},
         "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
-        "output_path": "out/a-heatmap.npz"
+        "output_path": "out/a-embeddings.h5"
       }'
 ```
 
-The answer is `202 Accepted` with the new execution. Poll it with its `id` until `status` is `succeeded`; the heatmap is then at `/mnt/data/out/a-heatmap.npz`:
+The answer is `202 Accepted` with the new execution. Poll it with its `id` until `status` is `succeeded`; the embeddings are then at `/mnt/data/out/a-embeddings.h5`:
 
 ```bash
 curl http://localhost:8080/v1/executions/<execution-id>

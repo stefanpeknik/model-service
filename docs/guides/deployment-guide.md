@@ -8,7 +8,7 @@ This guide focuses on one goal: get a model running on Kubernetes through the He
 - Building the images and preparing an environment folder for your cluster.
 - Monitoring rollout health.
 - Running a quick endpoint smoke test.
-- Updating code/config/model artifact without losing runs.
+- Updating code/config/model artifact without breaking traffic or runs.
 - Recovering from failed changes.
 
 ## What Is Covered Elsewhere
@@ -118,59 +118,43 @@ Each file in `workers/` is one entry of the RayService's `workerGroupSpecs`, ren
 groupName: cpu-workers
 replicas: 0
 minReplicas: 0
-maxReplicas: 2
+maxReplicas: <n>
 rayStartParams:
-  num-cpus: "4"
+  num-cpus: "<cpus>"
   resources: {{ include "model-service.cpuWorkerRayResources" . }}
 template:
   spec:
-    securityContext:
-      fsGroup: 1000
-      runAsUser: 1000
+    securityContext: {fsGroup: 1000, runAsUser: 1000}
     containers:
       - name: ray-worker
         image: "{{ .Values.rayImage.repository }}:{{ .Values.rayImage.tag }}"
-        resources:
-          requests: {cpu: 4, memory: 8Gi}
-          limits: {cpu: 4, memory: 10Gi, ephemeral-storage: 40Gi}
+        resources: <requests and limits>
         env:
           {{- include "model-service.rayEnv" . | nindent 10 }}
-          # - name: HTTPS_PROXY
-          #   value: <proxy-url>
 {{- include "model-service.tmpDirEnv" . | nindent 10 }}
         volumeMounts:
-          - name: shared
-            mountPath: /mnt/data
+          - {name: shared, mountPath: /mnt/data}
 {{- include "model-service.tmpDirVolumeMount" . | nindent 10 }}
     volumes:
-      - name: shared
-        persistentVolumeClaim:
-          claimName: <shared-claim>
+      - {name: shared, persistentVolumeClaim: {claimName: <shared-claim>}}
 {{- include "model-service.tmpDirVolume" . | nindent 6 }}
 ```
 
-- Only CPU worker groups advertise the CPU marker resource in `rayStartParams`. The pipeline runner and every model without a GPU run only there.
-- A CPU worker group includes the three `model-service.tmpDir*` helpers ([Local Disk for Stitched Maps](#local-disk-for-stitched-maps)).
+- Only CPU worker groups advertise the CPU marker resource (`model-service.cpuWorkerRayResources`). The pipeline runner and every model without a GPU run only there.
+- A CPU worker group includes the three `model-service.tmpDir*` helpers ([Local disk for stitched maps](#local-disk-for-stitched-maps)).
 - Every group mounts the shared volume at the control plane's `mountPath`.
-- A group that runs models also mounts the claims `<release>-trt-cache` at `/mnt/cache` and `<release>-hf-cache` at `/mnt/huggingface_cache`, and takes `HF_TOKEN` from the Secret `<release>-huggingface` and `MLFLOW_TRACKING_USERNAME` / `MLFLOW_TRACKING_PASSWORD` from `<release>-mlflow` where its loaders need them. A CPU-only model needs these on the CPU group too; without the mounts it caches to the container's filesystem.
+- A group that runs models mounts `<release>-trt-cache` at `/mnt/cache` and `<release>-hf-cache` at `/mnt/huggingface_cache`, and takes `HF_TOKEN` from the Secret `<release>-huggingface` and the MLflow credentials from `<release>-mlflow` where its loaders need them.
 - A GPU group runs `rayGpuImage`, requests the GPU in `rayStartParams` (`num-gpus`) and in its resources, and does not advertise the CPU marker resource.
 
-If you copy an example environment's worker files instead:
-
-- They `required` `secrets.mlflow.username` and `token`. Fill those in, or delete the `required` line and the two `MLFLOW_TRACKING_*` entries from your copy.
-- They include the `peknik.proxyEnv` helper, a site proxy. Delete the line on another network.
+Some example worker files `required` `secrets.mlflow.*` and set a site proxy, inline or through a helper. If you copy one, remove both unless your cluster needs them.
 
 The Ray head is not a worker file. Its `HTTPS_PROXY` is set to a site proxy in `templates/rayservice.yaml`: change or delete it there for your network.
 
-Pods run with fixed identities by default: Ray pods as UID 1000 (`templates/rayservice.yaml` and the worker files), the control plane as UID 10001 with group 1000 (`templates/control-plane-deployment.yaml`), PostgreSQL as UID 70 (`templates/postgres.yaml`). The shared volume must let UID or group 1000 write, and the EMPAIA slide volume must let it read. Change them in those files.
+Pods run with fixed identities by default: Ray pods as UID 1000 (`templates/rayservice.yaml` and the worker files), the control plane as UID and GID 10001 with `fsGroup` 1000 (`templates/control-plane-deployment.yaml`; with `empaia.pixelmapDirectWrite` it runs as UID 1000 with supplemental group 1000 and no `fsGroup`), PostgreSQL as UID 70 (`templates/postgres.yaml`). The shared volume must let UID or group 1000 write, and the EMPAIA slide volume must let it read. Change them in those files.
 
 ### Secrets
 
-Copy `deploy/helm/environments/secrets.example.yaml` to `<environment>/secrets.yaml` and fill it in. Git ignores it.
-
-- `secrets.huggingface.token` is required even when no deployed model is gated. Without a gated model, any non-empty value works.
-- `secrets.mlflow.username` and `token`: only where the MLflow server asks for credentials, unless your worker files `required` them.
-- Leave the two `secrets.database` values out: the chart generates them on the first install and reads them back on every upgrade.
+Copy `deploy/helm/environments/secrets.example.yaml` to `<environment>/secrets.yaml` and fill it in as described in the [Configuration Reference](configuration-reference.md#6-secrets). Git ignores it.
 
 ### Enable EMPAIA (Optional)
 
@@ -189,27 +173,19 @@ empaia:
     organizationId: <organization>
 ```
 
-The worker files must mount the same workspace claim at `workspaceRoot` and include the chart's `model-service.empaiaEnv`, `model-service.slideVolumeMount`, `model-service.slideVolume` and `model-service.empaiaDns` helpers. Every key is in the [Configuration Reference](configuration-reference.md#7-empaia-settings).
+The worker files must mount the same workspace claim at `workspaceRoot`. Every key is described in the [Configuration Reference](configuration-reference.md#7-empaia-settings).
 
 ## Step 3: Deploy With Helm
 
 ```bash
-helm upgrade --install model-service deploy/helm -n <namespace> \
+helm upgrade --install <release> deploy/helm -n <namespace> \
   -f deploy/helm/environments/<environment>/values.yaml \
   -f deploy/helm/environments/<environment>/secrets.yaml
 ```
 
-Use a dedicated release name while testing. The commands below call it `<release>`.
+Use a dedicated release name while testing (for example `model-service-<test>`).
 
-Preview a change with `--dry-run=server`. Never apply the output of `helm template`: it cannot read the stored database Secret and shows new credentials. It is still a quick check that your values render:
-
-```bash
-helm template model-service deploy/helm \
-  -f deploy/helm/environments/<environment>/values.yaml \
-  -f deploy/helm/environments/<environment>/secrets.yaml > /dev/null
-```
-
-`uv run pytest tests/deploy` renders the example environments, not yours, and skips without `helm`.
+Preview a change with `--dry-run=server`. Do not apply the output of `helm template`: it cannot read the stored database Secret and shows new credentials.
 
 ## Step 4: Watch Rollout
 
@@ -225,17 +201,7 @@ If rollout stalls, inspect head logs:
 kubectl logs -n <namespace> -l ray.io/node-type=head --tail=200
 ```
 
-The control plane becomes ready once PostgreSQL is up. Then ask it what it sees:
-
-```bash
-kubectl port-forward -n <namespace> svc/<release>-control-plane 8080:8080
-
-curl localhost:8080/readyz               # 200: the database answers
-curl localhost:8080/healthz/catalog      # {"status":"loaded","error":null}
-curl localhost:8080/healthz/deployments  # {"status":"ready","missing_routes":[]}
-```
-
-`ready` means every model and the pipeline runner has its Serve route, not that a replica is running.
+The control plane becomes ready once PostgreSQL is up; check it with the health routes in the [Quick Triage Checklist](troubleshooting.md#quick-triage-checklist).
 
 ## Step 5: Smoke Test Endpoint
 
@@ -278,7 +244,7 @@ Then run one pipeline on a slide from the shared volume through the control plan
 2. Set the three tags in the environment's `values.yaml` and redeploy:
 
 ```bash
-helm upgrade --install model-service deploy/helm -n <namespace> \
+helm upgrade --install <release> deploy/helm -n <namespace> \
   -f deploy/helm/environments/<environment>/values.yaml \
   -f deploy/helm/environments/<environment>/secrets.yaml
 ```
@@ -298,9 +264,9 @@ The control plane and the Ray cluster do not restart. The control plane picks up
 
 Point the model's `loader.uri` at the new artifact, update `loader.sha256` if it is pinned, and redeploy. With `tensorrt: true` the first replica builds a new engine.
 
-### Releases That Break Executions in Flight
+### Releases that break executions in flight
 
-A scheduled execution keeps the pipeline and model digests it was admitted with. A release that changes a model's digest (`loader`, `runtime`, `pre`, `post`, `input`, `output` or `batching.max_size`) makes those executions fail with `model_contract_mismatch`, and a release that replaces Ray workers makes the runs on them start over ([Request Lifecycle](../architecture/request-lifecycle.md)). Before such a release:
+A release that changes a model's digest (`loader`, `runtime`, `pre`, `post`, `input`, `output` or `batching.max_size`) or replaces Ray workers fails or restarts the executions in flight ([Request Lifecycle](../architecture/request-lifecycle.md#what-a-deploy-or-a-lost-replica-does-to-a-run)). Before such a release:
 
 1. Stop submissions.
 2. Wait until no execution is `queued` or `running`:
@@ -338,11 +304,11 @@ A model with `resources: {cpus: 4}` cannot schedule onto workers that expose few
 
 With `pullPolicy: IfNotPresent`, a node that already has a tag keeps running it. If you push new code under the same tag, nodes may run the old image. Use a new tag per build.
 
-### The Caches Only Grow
+### The caches only grow
 
 Nothing prunes the two cache claims. `<cacheRoot>/<id>/<first 12 hex digits of the digest>` holds one model's TensorRT engines, and a changed digest starts a new folder. The Hugging Face cache keeps every revision it downloaded. A replica that starts on a full claim fails. Delete the folders whose digest no deployed model has (`GET /v1/models` lists the digests).
 
-### Local Disk for Stitched Maps
+### Local disk for stitched maps
 
 A `stitch` gather keeps its map in a file in `TMPDIR` of the pipeline runner's pod, an `emptyDir` limited to `tmpDir.size` (32 GiB by default). A model that gives a score per pixel stitches at the resolution it tiled, tens of gigabytes for a large slide. Set `tmpDir.size` and the pod's `ephemeral-storage` limit to the largest map times the runs one worker stitches at once.
 

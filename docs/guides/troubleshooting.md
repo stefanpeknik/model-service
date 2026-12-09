@@ -84,7 +84,7 @@ kubectl port-forward -n <namespace> svc/<release>-head-svc 8265:8265
 
 Visit `http://localhost:8265`.
 
-3. Look for Python import errors / invalid model files:
+3. Look for Python import errors / missing dependencies, or invalid model files:
 
 ```bash
 kubectl logs -n <namespace> -l ray.io/node-type=worker --tail=500
@@ -163,8 +163,7 @@ Also note:
 
 - Scale up/down is not instantaneous (delays and smoothing apply).
 - If traffic is low, you may stay at `min_replicas`.
-- With `min_replicas: 0`, the first request starts a worker pod, downloads the weights and, with TensorRT, builds the engine. Meanwhile a scheduled run is requeued without spending an attempt, and a synchronous run answers 429 `pipeline_runner_backpressure`.
-- If the replica can never be placed, the execution fails with `execution_deadline_exceeded`. Read the message in the RayService status. Do not raise `controlPlane.maximumBackoffSeconds` to give it time.
+- With `min_replicas: 0`, the first request waits for a worker pod, the weights and, with TensorRT, the engine build; see [Cold Starts of Scheduled Runs](../architecture/queues-and-backpressure.md#cold-starts-of-scheduled-runs).
 
 ### Worker pods not scaling
 
@@ -293,20 +292,14 @@ Then upload `merged-unified-model.onnx` to MLflow. Your server needs enough RAM 
 
 ### Symptoms
 
-- `POST /v1/pipelines/{id}/run` or `/schedule` answers 422, 429 or 503.
-
-### Causes
-
-- 422 `shared-storage root is not allowed on this server`, `is unavailable` or `must be a directory`: The root is not within `sharedStorageRoots`, or not mounted in the pod that checked it.
-- 429 `pipeline_runner_backpressure`: The runner or a model had no replica or no capacity. Nothing ran.
-- 503 `pipeline_runner_unavailable`: The connection to the runner broke. The run may have happened.
-- 503 `scheduling_unavailable`: PostgreSQL does not answer, or for an EMPAIA job, the App Service does not.
+- `POST /v1/pipelines/{id}/run` or `/schedule` answers 422, 429 or 503. What each code means is in the [HTTP API](http-api.md#errors).
 
 ### Fix
 
-- List the root in `sharedStorageRoots`, and mount the shared volume at the same path in the control plane and in every worker.
-- After a 429, retry after `Retry-After`, or use `/schedule`, which waits. To take more runs at once, raise the runner's `max_ongoing_requests`, `max_queued_requests` or `max_replicas`.
-- After a 503 `pipeline_runner_unavailable`, check for the output file, then retry.
+- 422 about the shared-storage root: list the root in `sharedStorageRoots`, and mount the shared volume at the same path in the control plane and in every worker.
+- 429 `pipeline_runner_backpressure`: retry after `Retry-After`, or use `/schedule`, which waits. To take more runs at once, raise the runner's `max_ongoing_requests`, `max_queued_requests` or `max_replicas`.
+- 503 `pipeline_runner_unavailable`: the run may have happened. Check for the output file, then retry.
+- 503 `scheduling_unavailable`: check that PostgreSQL, or for an EMPAIA job the App Service, answers.
 
 ## A Run or Execution Failed
 
@@ -319,25 +312,19 @@ Then upload `merged-unified-model.onnx` to MLflow. Your server needs enough RAM 
 - `model_failed` (retried): Three model calls in a row failed, or the model's `describe()` could not be reached. Usually an out-of-memory kill or a crashed replica.
 - `model_contract_mismatch` (retried): The replica runs another model file or other weights than the execution was admitted with. During a rollout this passes; it lasts for executions admitted before a change of the model's digest.
 - `invalid_model_output` (not retried): A tile's output broke the model's `output:` declaration. The replica logs `<id> returned <what>. Hint: <fix>`.
-- `input_unavailable`: The provider could not supply an input. EMPAIA jobs only.
 - `run_deadline_exceeded`, `execution_deadline_exceeded`: The run or the execution ran out of time, most often waiting for a model that never became ready.
-- `run_internal_error`: An exception in a component or the runner.
 - `run_outcome_unknown` (retried): The connection to the runner broke after the run was sent, typically when a worker pod is replaced.
 - `processing_attempts_exhausted`, `provider_finish_attempts_exhausted`: Attempts or deliveries were abandoned too often because their control-plane pod died or lost its lease.
-- `invalid_run_request`: The runner refused the stored request: an input file is gone, or the root is not mounted or not allowed on the worker.
 - `output_unavailable`: The control plane could not move the output to `output_path`.
-- `protected_context_unreadable`: `PROVIDER_CONTEXT_KEY` is not the key the provider credentials were stored with.
 
 ### Fix
 
 - `model_failed`: Read the model replica's log, see [Worker Crashes (OOMKilled)](#worker-crashes-oomkilled).
 - `model_contract_mismatch`: Wait until `GET /<model-id>/describe` on Ray Serve reports the digest `GET /v1/models/<model-id>` shows. Cancel and resubmit executions admitted before the change, and next time drain the queue first ([Deployment Guide](deployment-guide.md#releases-that-break-executions-in-flight)).
 - `invalid_model_output`: Correct the model file as the hint says. Logits where probabilities are declared need `sigmoid` or `softmax` in `post:`.
-- Deadlines: Give the run a later `deadline_at`, or check [Autoscaling Not Working](#autoscaling-not-working-replicas-dont-change).
-- `run_internal_error`: The runner's log has the traceback under the same `execution_id`.
+- Deadlines: Give a synchronous run a later `deadline_at` or a scheduled run a longer `requested_timeout_seconds`, or check [Autoscaling Not Working](#autoscaling-not-working-replicas-dont-change).
 - `processing_attempts_exhausted`: Look for control-plane restarts and database outages.
 - `output_unavailable`: Check that the control plane mounts the shared volume read-write at the same path as the workers.
-- `protected_context_unreadable`: Restore the Secret `<release>-db`.
 
 ## EMPAIA Jobs
 
@@ -353,7 +340,7 @@ Then upload `merged-unified-model.onnx` to MLflow. Your server needs enough RAM 
 - 422 `EMPAIA api_url is not an allowed AppService`: The job's App Service URL is not in `empaia.apiUrls`.
 - 422 `pipeline '<id>' is not offered in EMPAIA`: An earlier app points at a pipeline that is not deployed or has no `providers.empaia`.
 - 503 `scheduling_unavailable` with the message `EMPAIA AppService is temporarily unavailable`: The control plane cannot reach the App Service.
-- `EMPAIA slide is not on the slide volume model-service reads`, or `EMPAIA input is unavailable on shared storage`: The slide's path is outside `EMPAIA_SLIDE_ROOT` or missing in the pod.
+- `EMPAIA slide is not on the slide volume model-service reads`, or `EMPAIA input is unavailable on shared storage`: The slide's path is outside the slide volume's mount path or missing in the pod.
 - `empaia_finish_failed`: Publishing the result failed, for example `EMPAIA rejected the job credential`.
 
 ### Fix
@@ -401,16 +388,6 @@ Ray sizes its thread pools to the node's CPUs, not the pod's. On a large node th
 ### Fix
 
 The chart caps the pools (`rayThreadEnv` in `templates/_helpers.tpl`, and the head's GCS settings in `templates/rayservice.yaml`). Lower the values there if your nodes are larger. Every worker file must include `model-service.rayEnv`.
-
-## Generated Files Are Stale
-
-### Symptoms
-
-- `uv run pytest tests/test_generated.py` fails.
-
-### Fix
-
-A component, a value type or a catalog file changed. Run `PYTHONPATH=src uv run tools/generate.py` and commit what it writes.
 
 ## Helpful Commands
 

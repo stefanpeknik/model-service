@@ -51,7 +51,7 @@ trt_options = {
 }
 ```
 
-The input's name is read from the graph, `shape` is `input.shape`, and `max_size` is `batching.max_size`.
+The input's name is read from the graph, `shape` is `input.shape`, and `max_size` is `batching.max_size`. The profile uses `input.shape`, not the shape after `pre:`, so a `pre:` transform that changes the shape (`resize`, `center_crop`) breaks the TensorRT profile.
 
 ### Key Parameters
 

@@ -100,10 +100,6 @@ class CenterCrop(Transform):
 
 A wrong declaration fails at import. An option needs nothing extra to be bound to a pipeline parameter.
 
-## How a Component Is Found
-
-The registry imports every module in each kind's folder and registers each class that sets `name`, so there is nothing to register by hand. Modules whose name starts with `_` are skipped; shared bases such as `transforms/_narrowing.py` live there.
-
 ## `Transform` or `ItemTransform`
 
 A `Transform` implements `__call__(values)` on a bare array, one value per item stacked on the first axis, and returns one value per item in order. A model's `pre:` and `post:` can name it as well as a pipeline's `steps:`.
@@ -112,7 +108,7 @@ An `ItemTransform` implements `transform(items, run)` and gets the items with th
 
 ## Splits and Gathers
 
-What flows is `Items`: `keys`, `values` (`(items, *shape)`), one `Placement` per item and a `validity` band. A `Placement` is a window of a slide level in that level's pixels. The run is a `RunContext`: `run.slide()` opens the slide on first use, `run.level_placement(level)` gives a whole level as a placement, and `run.inputs` holds the local paths of the run's inputs by name.
+What flows is `Items`: `keys`, `values` (`(items, *shape)`), one `Placement` per item and a `validity` band. A `Placement` is a window of a slide level in that level's pixels. The run is a `RunContext` (`src/components/_kinds/run_context.py`), which opens the slide and holds the local paths of the run's inputs.
 
 **A split** implements `cut(item, run)` as a context manager that yields a `Cut`:
 
@@ -122,15 +118,10 @@ What flows is `Items`: `keys`, `values` (`(items, *shape)`), one `Placement` per
 
 **A gather** keeps state for one run:
 
-- `open(grid, value, producer)` is called once before any batch. `producer` is the last model between the split and the gather, or `None`.
-- `add(items)` is called per batch, in key order.
-- `close()` returns one item keyed `()`, placed over `grid.source`.
-- `release()` removes what backs the result. The runner calls it once the next stage has read the result, or instead of `close` when the run fails.
+- `open(grid, value, producer)` once, `add(items)` per batch in key order, and `close()`, which returns one item keyed `()`.
+- `release()` removes what backs the result.
 
-Two optional methods apply to every chained component:
-
-- `link(incoming)` returns the `Contract` for the value before it. Override it when the declaration depends on what the component follows, as `tiles` does.
-- `check(incoming, producer)` returns a `Problem` for a value the component cannot use although it fits `takes`, as `stitch` and `stack` do.
+A component whose declaration depends on what it follows overrides `link(incoming)` or `check(incoming, producer)`. The base classes in `src/components/_kinds/` document the full lifecycle.
 
 A component that reads a run input beside the slide declares it in `inputs()`, which returns each input's name and whether it is required (`roi` returns `{REGION_OF_INTEREST: self.options.required}`).
 
@@ -158,7 +149,7 @@ Only a transform that gives the slide may change the band. The conformance suite
 
 A **loader** implements:
 
-- `fetch(cache_dir) -> Path`: make the weights available locally and return the file or directory. `cache_dir` may be reused across restarts.
+- `fetch(cache_dir) -> Path`: make the weights available locally and return the file or directory. `cache_dir` is a fresh temporary directory, removed once the runtime has loaded the weights.
 - `revision() -> str`: name the exact weights, for the model's `describe()` reply.
 - `expected_revision() -> str | None` (optional): the revision the options pin. The pipeline runner refuses weights that changed under the same options. Return `None` when the options do not pin the content.
 
