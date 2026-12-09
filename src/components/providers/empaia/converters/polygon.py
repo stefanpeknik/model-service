@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Annotated
 
+import shapely
 from pydantic import Field
 
 from components.providers.empaia.converters._drawn import DrawnShape
@@ -25,8 +26,6 @@ class PolygonAnnotation(Annotation):
         Returns:
             A polygon or multipolygon in level-0 pixels.
         """
-        import shapely
-
         return shapely.make_valid(shapely.Polygon(self.coordinates))
 
 

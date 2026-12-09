@@ -188,10 +188,10 @@ class ProcessBoundaryTests(unittest.TestCase):
             [],
         )
 
-    def test_every_component_and_the_catalog_load_without_heavy_libraries(
+    def test_every_component_and_the_catalog_load_without_libraries_the_control_plane_does_not_install(
         self,
     ) -> None:
-        """The control plane validates catalogs, so component declarations must stay light."""
+        """The control plane validates catalogs, so loading them needs only its own libraries."""
         modules = loaded_modules(
             "model_service.composition.catalog, model_service.registry",
             then=(
@@ -212,7 +212,6 @@ class ProcessBoundaryTests(unittest.TestCase):
                 "openslide",
                 "pyvips",
                 "ratiopath",
-                "h5py",
             ),
             [],
         )
@@ -228,8 +227,10 @@ class ProcessBoundaryTests(unittest.TestCase):
 
         self.assertEqual(offenders, [])
 
-    def test_the_value_types_load_without_heavy_libraries(self) -> None:
-        """The catalog checks values by type name, so the scan must stay light."""
+    def test_the_value_types_load_without_libraries_the_control_plane_does_not_install(
+        self,
+    ) -> None:
+        """The catalog checks values by type name, so the scan needs only the control plane's libraries."""
         modules = loaded_modules("components.value_types")
 
         self.assertEqual(
@@ -243,8 +244,6 @@ class ProcessBoundaryTests(unittest.TestCase):
                 "openslide",
                 "pyvips",
                 "ratiopath",
-                "h5py",
-                "shapely",
                 "model_service",
             ),
             [],

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from shapely import Point as ShapelyPoint
+
 from components.providers.empaia.converters._drawn import DrawnShape
 from components.providers.empaia.converters._regions import (
     Annotation,
@@ -28,8 +30,6 @@ class CircleAnnotation(Annotation):
         Returns:
             A polygon in level-0 pixels.
         """
-        from shapely import Point as ShapelyPoint
-
         return ShapelyPoint(self.center).buffer(self.radius, quad_segs=16)
 
 

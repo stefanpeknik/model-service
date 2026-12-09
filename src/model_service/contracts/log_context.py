@@ -14,11 +14,11 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING
 
+from pythonjsonlogger.json import JsonFormatter
+
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-
-    from pythonjsonlogger.json import JsonFormatter
 
 
 # The execution the current coroutine works for; asyncio tasks inherit it.
@@ -66,8 +66,6 @@ def json_formatter() -> JsonFormatter:
     Returns:
         A formatter writing `time`, `level`, `logger` and `message`.
     """
-    from pythonjsonlogger.json import JsonFormatter
-
     return JsonFormatter(
         "%(asctime)s %(levelname)s %(name)s %(message)s",
         rename_fields={

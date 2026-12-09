@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from shapely import box
+
 from components.providers.empaia.converters._drawn import DrawnShape
 from components.providers.empaia.converters._regions import (
     Annotation,
@@ -29,8 +31,6 @@ class RectangleAnnotation(Annotation):
         Returns:
             A polygon in level-0 pixels.
         """
-        from shapely import box
-
         x, y = self.upper_left
         return box(x, y, x + self.width, y + self.height)
 

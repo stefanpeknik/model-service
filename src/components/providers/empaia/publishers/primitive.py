@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from rationai.empaia.typing import primitives
+
 from components import (
     Commit,
     EmpaiaGatewayError,
@@ -101,8 +103,6 @@ def primitive_body(
     Returns:
         The body to post.
     """
-    from rationai.empaia.typing import primitives
-
     model = {
         PrimitiveType.BOOL: primitives.PostBoolPrimitive,
         PrimitiveType.INTEGER: primitives.PostIntegerPrimitive,

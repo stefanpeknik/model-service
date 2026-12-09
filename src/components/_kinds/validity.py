@@ -15,13 +15,15 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+import numpy as np
+from shapely import box, unary_union
+
 from components._kinds.raster_layer import RasterLayer
 
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
-    import numpy as np
     from numpy.typing import NDArray
     from shapely.geometry.base import BaseGeometry
 
@@ -67,8 +69,6 @@ class Validity:
         added = tuple(regions)
         if self.regions is None:
             return replace(self, regions=added)
-        from shapely import unary_union
-
         shared = unary_union(self.regions).intersection(unary_union(added))
         return replace(self, regions=(shared,))
 
@@ -103,9 +103,7 @@ def _overlaps(regions: Sequence[BaseGeometry], window: Placement) -> bool:
     Returns:
         True when they share area.
     """
-    import numpy as np
     from ratiopath.tiling.annotations import tile_annotations
-    from shapely import box
 
     part = next(
         tile_annotations(

@@ -9,6 +9,7 @@ after the input.
 
 from __future__ import annotations
 
+import asyncio
 from abc import abstractmethod
 from typing import TYPE_CHECKING, Annotated, Self
 
@@ -103,8 +104,6 @@ async def write(directory: Path, found: tuple[Region, ...]) -> Path:
     Raises:
         EmpaiaGatewayError: Retryable if the file cannot be written.
     """
-    import asyncio
-
     target = directory / REGIONS_FILE
     try:
         await asyncio.to_thread(regions_format.write, target, found)

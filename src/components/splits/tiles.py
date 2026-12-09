@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 
+import numpy as np
 from pydantic import Field, ValidationInfo, field_validator
 
 from components import (
@@ -190,8 +191,6 @@ class Tiles(Split):
         Raises:
             InvalidInvocation: The slide is unreadable.
         """
-        import numpy as np
-
         from components.slides.tile_reader import TileReader
 
         tile_size, stride = self.options.tile_size, self.options.stride

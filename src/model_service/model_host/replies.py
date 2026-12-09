@@ -19,6 +19,7 @@ import asyncio
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar
 
+import lz4.frame
 import numpy as np
 
 
@@ -86,8 +87,6 @@ async def raw_reply(
         RawRequestError: For a missing or wrong `x-input-shape`, or a body
             that is not a whole LZ4 frame of the declared input.
     """
-    import lz4.frame
-
     _check_shape(model, headers.get(INPUT_SHAPE))
     data = await asyncio.to_thread(_decompress, model, body)
     value = np.frombuffer(data, dtype=model.input.dtype).reshape(model.input.shape)
@@ -137,8 +136,6 @@ def _decompress(model: Model, body: bytes) -> bytes:
         RawRequestError: 422 if the body is not a whole LZ4 frame of exactly
             the declared input's size.
     """
-    import lz4.frame
-
     declared = model.input
     size = np.dtype(declared.dtype).itemsize * int(np.prod(declared.shape))
     refused = RawRequestError(

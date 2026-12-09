@@ -38,6 +38,7 @@ import shutil
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+import h5py
 import numpy as np
 
 from components.value_types.declaration import (
@@ -50,7 +51,6 @@ from components.value_types.declaration import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import h5py
     from numpy.typing import NDArray
 
     from components import Items
@@ -168,8 +168,6 @@ class TableWriter:
             path: The file to create.
             header: The table's header.
         """
-        import h5py
-
         self._summaries = len(header.summary_names)
         self._file = h5py.File(path, "w")
         try:
@@ -248,8 +246,6 @@ def read(path: Path, media_type: str = FORMAT.media_type) -> EmbeddingTable:
         UnsupportedFormat: For a media type or version this reader doesn't
             know, or a file whose `schema_version` is not 3.
     """
-    import h5py
-
     FORMAT.require(media_type)
     with h5py.File(path, "r") as file:
         attrs = file.attrs

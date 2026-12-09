@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from openslide import PROPERTY_NAME_MPP_X, PROPERTY_NAME_MPP_Y, OpenSlideError
 from ratiopath.openslide import OpenSlide
+from shapely.errors import ShapelyError
 
 from components import InvalidInvocation
 from components.value_types import regions as regions_format
@@ -126,8 +127,6 @@ def read_regions(path: Path) -> tuple[Region, ...]:
     Raises:
         InvalidInvocation: The file is not readable regions.
     """
-    from shapely.errors import ShapelyError
-
     try:
         return regions_format.read(path)
     except (OSError, ValueError, TypeError, KeyError, ShapelyError) as error:

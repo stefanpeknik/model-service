@@ -47,8 +47,32 @@ extend-ignore = [
     "B020" # local variable shadowing built-in
 ]
 
+[lint.per-file-ignores]
+# Runner-only: the components import this package inside functions.
+"src/components/slides/**" = ["TID253"]
+# Loaded only in the Ray images: the Serve wrappers, and the raw route's LZ4 frames.
+"src/model_service/model_host/serve.py" = ["TID253"]
+"src/model_service/model_host/replies.py" = ["TID253"]
+"src/model_service/pipeline_runner/serve.py" = ["TID253"]
+"tests/**" = ["TID253"]
+
 [lint.flake8-tidy-imports]
 ban-relative-imports = "all"
+# Not in the control-plane image, which imports every component.
+banned-module-level-imports = [
+    "components.slides",
+    "huggingface_hub",
+    "lz4",
+    "mlflow",
+    "onnxruntime",
+    "openslide",
+    "pyvips",
+    "rationai.empaia.utils.scalar_output",
+    "ratiopath",
+    "ray",
+    "timm",
+    "torch",
+]
 
 [lint.isort]
 lines-after-imports = 2

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, ClassVar, Literal
 
 import numpy as np
+from PIL import Image
 from pydantic import Field
 
 from components import Options, Transform, Value
@@ -65,8 +66,6 @@ class Resize(Transform):
         Returns:
             The resized tiles.
         """
-        from PIL import Image
-
         tiles = values
         height, width = self._output_size(*tiles.shape[2:])
         if (height, width) == tiles.shape[2:]:

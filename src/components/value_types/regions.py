@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
+from shapely import make_valid
+from shapely.geometry import mapping, shape
 
 from components.value_types.declaration import (
     Format,
@@ -68,8 +70,6 @@ def write(path: Path, regions: tuple[Region, ...]) -> None:
         path: File to write.
         regions: The regions, in order.
     """
-    from shapely.geometry import mapping
-
     path.write_text(
         json.dumps(
             {
@@ -140,9 +140,6 @@ def read(path: Path, media_type: str = FORMAT.media_type) -> tuple[Region, ...]:
         ValueError: If the file is not a feature collection of polygons with
             unique string IDs.
     """
-    from shapely import make_valid
-    from shapely.geometry import shape
-
     FORMAT.require(media_type)
     stored = _Stored.model_validate_json(path.read_text(encoding="utf-8"))
     return tuple(

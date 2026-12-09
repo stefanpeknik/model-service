@@ -136,9 +136,10 @@ What each part is for:
   band (see [Narrowing the band](#narrowing-the-band)); any other gives on the
   band it was given, and the conformance suite checks it.
 - The class docstring is the component's reference page.
-- Import heavy libraries (torch, ONNX Runtime, OpenSlide) inside methods,
-  never at the top of the module. The control plane imports every component to check
-  catalog files and must stay free of them.
+- Imports go at the top of the module, except the libraries the control-plane
+  image does not install (`banned-module-level-imports` in `.ruff.toml`): the
+  control plane imports every component to check catalog files, so import
+  those inside the function that uses them. Ruff enforces the list.
 
 ## Splits and gathers
 

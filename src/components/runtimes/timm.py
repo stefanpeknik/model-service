@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import importlib
 from typing import TYPE_CHECKING, Any, Literal
 
+import numpy as np
 from pydantic import Field
 
 from components import Options, Runtime
@@ -91,7 +93,6 @@ class Timm(Runtime):
         Returns:
             A function from a batch of tiles to the model's output.
         """
-        import numpy as np
         import timm
         import torch
 
@@ -134,8 +135,6 @@ class Timm(Runtime):
 
     def _constructor_options(self) -> dict[str, Any]:
         """The options for timm's constructor, names resolved to classes."""
-        import importlib
-
         options: dict[str, Any] = {}
         if self.options.num_classes is not None:
             options["num_classes"] = self.options.num_classes
