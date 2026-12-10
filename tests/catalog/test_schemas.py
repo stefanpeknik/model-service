@@ -27,7 +27,14 @@ SCHEMAS = {
 
 def schema_of(path: Path) -> str:
     """The schema a catalog file names on its first line."""
-    return path.read_text().splitlines()[0].rsplit("/", 1)[-1]
+    lines = path.read_text().splitlines()
+    name = lines[0].rsplit("/", 1)[-1] if lines else ""
+    if name not in SCHEMAS:
+        pytest.fail(
+            f"{path.relative_to(CATALOG)} names no schema on its first line. "
+            "Hint: run `PYTHONPATH=src uv run tools/generate.py`, which writes it"
+        )
+    return name
 
 
 @pytest.mark.parametrize(
