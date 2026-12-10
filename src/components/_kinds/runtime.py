@@ -28,7 +28,7 @@ class RuntimeContext:
         cache_dir: A directory for compiled artifacts (e.g. TensorRT engines),
             derived from the model ID and declaration digest, so a changed
             model never reuses a stale one. It may not exist yet.
-        shape: One item's shape the model takes, without the batch axis,
+        shape: One item's shape the runtime takes (after `pre`), without the batch axis,
             e.g. `(3, 224, 224)`; a model takes one fixed shape.
         max_batch_size: The largest batch the runtime will be given.
     """

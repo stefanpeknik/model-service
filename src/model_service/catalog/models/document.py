@@ -63,7 +63,8 @@ def build_model(document: dict[str, Any], ctx: ResolveContext) -> Model | None:
     if fields is None or loader is None or runtime is None or ctx.errors:
         return None
     takes = fields.input.value(ctx.document_id)
-    if not _chain(ctx, takes, pre, post, fields.output):
+    weights_take = _chain(ctx, takes, pre, post, fields.output)
+    if weights_take is None:
         return None
     return Model(
         id=ctx.document_id,
@@ -73,6 +74,7 @@ def build_model(document: dict[str, Any], ctx: ResolveContext) -> Model | None:
         post=tuple(post),
         input=fields.input,
         takes=takes,
+        weights_take=weights_take,
         output=fields.output,
         batching=fields.batching,
         resources=fields.resources,
@@ -87,7 +89,7 @@ def _chain(
     pre: Sequence[Transform],
     post: Sequence[Transform],
     output: Output,
-) -> bool:
+) -> Value | None:
     """Check `pre:` takes the input, and `post:` ends in the declared output.
 
     The weights' output is not declared, so the first `post:` transform is taken
@@ -101,27 +103,29 @@ def _chain(
         output: The `output:` block.
 
     Returns:
-        True if both chains hold.
+        The value the weights take, after `pre:`, or None if a chain breaks.
     """
-    if chain.follow(ctx, chain.End(takes, "`input:`"), "pre", pre) is None:
-        return False
+    before = chain.follow(ctx, chain.End(takes, "`input:`"), "pre", pre)
+    if before is None:
+        return None
+    weights_take = before.end.value
     if not post:
-        return True
+        return weights_take
     first = post[0].takes.resolve(post[0].options)
     walk = chain.follow(ctx, chain.End(first, "the weights"), "post", post)
     if walk is None:
-        return False
+        return None
     end = walk.end
     want = declared(ctx.document_id, output)
     if want.fits(end.value):
-        return True
+        return weights_take
     ctx.error(
         ("output",),
         f"`output:` declares {want}, but {end.giver} gives {end.value}",
         f"The value the last `post:` transform gives, {end.value}",
         "fix `output:` or the `post:` transforms",
     )
-    return False
+    return None
 
 
 def model_schema(registry: Registry) -> type[BaseModel]:

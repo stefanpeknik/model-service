@@ -161,3 +161,15 @@ def test_an_unknown_nested_key_is_named_by_its_full_path(root: Path) -> None:
         "catalog/models/m1.yaml:output.shpe: unknown key `output.shpe`. Keys of "
         "output: range, shape, type. Hint: did you mean `shape`?",
     ]
+
+
+def test_the_runtime_takes_the_shape_pre_gives(root: Path) -> None:
+    write(
+        root,
+        "models/m1.yaml",
+        MODEL.replace("[3, 64, 64]", "[3, 256, 256]")
+        + "    pre: [{use: resize, size: 224}, {use: center_crop, size: 224}]\n",
+    )
+    model = served(root)
+    assert model.takes.shape == (3, 256, 256)
+    assert model.weights_take.shape == (3, 224, 224)
