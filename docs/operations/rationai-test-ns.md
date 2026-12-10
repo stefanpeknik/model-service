@@ -42,8 +42,7 @@ Release `model-service`, values `deploy/helm/environments/rationai-test/values.y
   preprocessing trigger in the MDS, with the instance's `mds-secret` client.
 
 The chart creates everything the release needs: PostgreSQL and its claim
-(`model-service-postgres`, `model-service-postgres-data`, on `csi-ceph-rbd-du`
-since [2026-12-10](postgres-block-storage-2026-12-10.md)), the TensorRT and
+(`model-service-postgres`, `model-service-postgres-data`), the TensorRT and
 Hugging Face cache claims (`model-service-trt-cache`, `model-service-hf-cache`)
 and the Secrets `model-service-db` (generated: `postgres-password`,
 `database-url`, `provider-context-key`), `model-service-huggingface` and

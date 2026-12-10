@@ -36,3 +36,15 @@ images unchanged (`unit-33d5ff9b`).
 The released volume `pvc-cb2ce6b5-…` keeps the old database. Delete it once
 the new one has served runs; a cluster admin may be needed, as
 `persistentvolumes` are cluster-scoped.
+
+## Moved back the same day
+
+Revisions 61 and 62 moved the claim back to `nfs-csi`, the class the
+namespace's other databases use, by the same steps, and the chart dropped
+`postgres.storageClassName`: block storage is uncommon on this cluster, and
+the shared class is simpler to run. Row count and checksum match again, and
+the control plane serves the latest execution. The `csi-ceph-rbd-du` volume
+was deleted with its claim (reclaim policy `Delete`).
+
+The released `nfs-csi` volume from before the first move,
+`pvc-cb2ce6b5-…`, still holds the same data and can be deleted.

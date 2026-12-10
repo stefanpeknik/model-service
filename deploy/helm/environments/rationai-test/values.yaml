@@ -103,6 +103,3 @@ proxy:
     HTTPS_PROXY: http://proxy.muni.cz:3128
     HTTP_PROXY: http://proxy.muni.cz:3128
     NO_PROXY: .svc.cluster.local,.svc,10.0.0.0/8,147.251.0.0/16,127.0.0.1
-
-postgres:
-  storageClassName: csi-ceph-rbd-du
