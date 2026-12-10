@@ -22,7 +22,7 @@ The control plane also serves `/v1/empaia/...` routes, which EMPAIA's Job Execut
 
 ## Base URL and Authentication
 
-The control plane is the Service `<release>-control-plane` on port 8080. From your machine, forward the port:
+If you were given the service's URL, set `API` to it and skip the port forward. Otherwise, the control plane is the Service `<release>-control-plane` on port 8080. From your machine, forward the port:
 
 ```bash
 kubectl port-forward -n <namespace> svc/<release>-control-plane 8080:8080
@@ -103,6 +103,8 @@ Any other key is refused. Rules for the paths:
 - `path` and `output_path` are relative to `root`. An absolute path, a backslash, an empty, `.` or `..` segment, or a symlink out of the root is refused.
 - An input must be an existing regular file. `output_path` must not be one of the inputs or an existing directory. Missing folders are created and an existing file is replaced.
 
+`root` is a directory on the shared storage as the deployment mounts it (`/mnt/data` here), not a path on your machine. Ask whoever runs the deployment which root you may use and how to put slides there.
+
 **The `Idempotency-Key` header is required** and must be a UUID. The first request with a key creates an execution and answers `202`. The same request with the same key answers `200` with the same execution and `"created": false`. The same key with a different pipeline, body or timeout answers `409` `schedule_conflict`.
 
 ```json
@@ -168,6 +170,30 @@ curl "$API/v1/executions/d91a79b3-4c14-49e7-8131-d31304e96543"
 
 `POST /v1/executions/lookup` with `{"ids": [...]}` returns up to 1000 executions in the order asked, leaving out unknown IDs. An unknown ID on `GET` is `404` `unknown_execution`.
 
+To run several slides, schedule one execution per slide, each with its own `output_path`, and follow them with one lookup:
+
+```python
+import time, uuid
+import requests
+
+API = "http://localhost:8080"
+ids = []
+for name in ["a", "b", "c"]:
+    body = {"inputs": {"slide": {"kind": "shared_path", "path": f"slides/{name}.mrxs"}},
+            "input_access": {"kind": "shared_storage", "state": {"root": "/mnt/data"}},
+            "output_path": f"out/{name}-heatmap.npz"}
+    reply = requests.post(f"{API}/v1/pipelines/prostate-heatmap/schedule", json=body,
+                          headers={"Idempotency-Key": str(uuid.uuid4())})
+    ids.append(reply.json()["execution"]["id"])
+while True:
+    executions = requests.post(f"{API}/v1/executions/lookup", json={"ids": ids}).json()
+    if all(e["status"] in ("succeeded", "failed", "cancelled") for e in executions):
+        break
+    time.sleep(30)
+for e in executions:
+    print(e["id"], e["status"], e["result"] or e["error"])
+```
+
 To stop a run:
 
 ```bash
@@ -182,7 +208,7 @@ The execution routes answer `503` `scheduling_unavailable` when the database doe
 
 ## Step 4: Read the Output
 
-The file appears at `output_path` once the run has succeeded. `prostate-heatmap` writes a `score_grid`, a NumPy `.npz` archive:
+The file appears at `output_path` once the run has succeeded. The path in `result` is on the same shared storage, so read the file from wherever you mount that storage. `prostate-heatmap` writes a `score_grid`, a NumPy `.npz` archive:
 
 ```python
 import numpy as np

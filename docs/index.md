@@ -22,7 +22,20 @@ Use this documentation when:
 - A control plane that schedules pipeline runs over HTTP, with retries, deadlines and cancellation.
 - Operational guides for deployment, scaling, and troubleshooting.
 
+## What Changed
+
+If you know the earlier version of this repository:
+
+- Models are YAML files in `catalog/models/` that one generic model host loads, instead of Python classes in `models/`. See [Adding New Models](guides/adding-models.md).
+- The code ships in the images. Ray no longer downloads a `working_dir` archive. See the [Deployment Guide](guides/deployment-guide.md).
+- The chart moved from `helm/rayservice/` to `deploy/helm/`, and each cluster's settings live in `deploy/helm/environments/`. See the [Configuration Reference](guides/configuration-reference.md).
+- Pipelines in `catalog/pipelines/` and a control plane with a PostgreSQL database replace the heatmap builder. See [Adding New Pipelines](guides/adding-pipelines.md) and the [HTTP API](guides/http-api.md).
+- The raw model route takes channels-first input with an `x-input-shape` header and always returns `float32`. The `x-output-dtype` and `x-pool-tokens` headers are gone. See [Available Models](available-models.md).
+- An embedding is `(summaries, dim)`, as the model file's `output` declares.
+
 ## Two Ways to Use the Service
+
+If you were given the URL of a running service, you only need the [HTTP API](guides/http-api.md). Deploying is for whoever runs the cluster.
 
 Depending on your goal, you will either run a pre-built model or pipeline or deploy a new one:
 

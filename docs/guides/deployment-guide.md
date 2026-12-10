@@ -58,6 +58,8 @@ A model file needs no new image. Rebuild only after a change under `src/`.
 
 ## Step 2: Create or Update the Environment
 
+If someone already runs the deployment and you only add a model, you don't create an environment. Ask them for the environment's name, the release name, the namespace and `secrets.yaml` (`helm list -n <namespace>` lists the releases). Check out the commit the deployed images were built from (their tag is its short hash), add your model file, add its ID to `models` if the environment lists IDs, and upgrade the same release with the command in Step 3.
+
 An environment is one folder holding what is true for one cluster:
 
 ```text
@@ -174,6 +176,12 @@ empaia:
 ```
 
 The worker files must mount the same workspace claim at `workspaceRoot`. Every key is described in the [Configuration Reference](configuration-reference.md#7-empaia-settings).
+
+To check that the apps registered, look for `registered EMPAIA app <app id> (<modes>) of pipeline <id>` in the control plane's log after it starts:
+
+```bash
+kubectl logs -n <namespace> deployment/<release>-control-plane | grep "registered EMPAIA app"
+```
 
 ## Step 3: Deploy With Helm
 

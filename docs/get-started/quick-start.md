@@ -18,6 +18,8 @@ Before you begin, ensure you have the following:
 - Model Service images in a registry the cluster can pull from. The [Deployment Guide](../guides/deployment-guide.md#step-1-prepare-the-model-file-and-the-images) shows how to build them.
 - Basic familiarity with Kubernetes concepts such as pods and namespaces.
 
+Some values below depend on your environment: the registry and images, the release name and namespace, the MLflow server, the shared storage the control plane mounts, the roots a run may name on it, and how slides get onto it. If someone else runs the cluster, get them from that person.
+
 ---
 
 ## Step 1: Get the code
@@ -145,7 +147,7 @@ The answer is `202 Accepted` with the new execution. Poll it with its `id` until
 curl http://localhost:8080/v1/executions/<execution-id>
 ```
 
-The [HTTP API](../guides/http-api.md) guide covers the other routes, the output formats and the error codes.
+`/mnt/data` is the shared storage as the control plane mounts it, not a folder on your machine; read the output from wherever you mount that storage, see [Schedule a Run](../guides/http-api.md#step-2-schedule-a-run). The [HTTP API](../guides/http-api.md) guide covers the other routes, the output formats and the error codes.
 
 ---
 

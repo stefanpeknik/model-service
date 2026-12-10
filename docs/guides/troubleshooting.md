@@ -337,20 +337,21 @@ Then upload `merged-unified-model.onnx` to MLflow. Your server needs enough RAM 
 
 - Registration is off (`empaia.marketplace.url` empty), or the control plane logs `EMPAIA app registration failed N time(s), retrying in 60 s: …`.
 - The log says `EMPAIA apps of the reloaded catalog are invalid, the previous ones stay: …`: A pipeline's generated app description or viewer configuration fails its schema.
-- 422 `EMPAIA api_url is not an allowed AppService`: The job's App Service URL is not in `empaia.apiUrls`.
+- 422 `EMPAIA api_url is not an allowed AppService`: The job's App Service URL (`app_api` in the job request) is not in `empaia.apiUrls`.
 - 422 `pipeline '<id>' is not offered in EMPAIA`: An earlier app points at a pipeline that is not deployed or has no `providers.empaia`.
 - 503 `scheduling_unavailable` with the message `EMPAIA AppService is temporarily unavailable`: The control plane cannot reach the App Service.
 - `EMPAIA slide is not on the slide volume model-service reads`, or `EMPAIA input is unavailable on shared storage`: The slide's path is outside the slide volume's mount path or missing in the pod.
 - `empaia_finish_failed`: Publishing the result failed, for example `EMPAIA rejected the job credential`.
+- `provider_finish_outcome_unknown`: Publishing was cut off after it started writing, for example when the control plane restarted, so whether EMPAIA got the result is unknown.
 
 ### Fix
 
-- Registration failing from the third time on is a setting: check the marketplace URL, the organization ID and the client credentials.
+- Registration failing from the third time on is a setting: check the marketplace URL, the organization ID and the client credentials. Each app that registers logs `registered EMPAIA app <app id> (<modes>) of pipeline <id>`.
 - Fix the pipeline's `providers.empaia`, usually its `viewer` block.
 - List the App Service URL exactly as the installation hands it to jobs.
 - Check the App Service URL resolves from the control-plane pod. Short host names need `empaia.dnsSearches`.
 - Mount the slide claim with `empaia.slideVolume` at the slide service's path, in the control plane and every worker file.
-- For `empaia_finish_failed`, read the control plane's log for that `execution_id`. The publication is not repeated, so a partly written pixelmap can remain in EMPAIA.
+- For `empaia_finish_failed` and `provider_finish_outcome_unknown`, read the control plane's log for that `execution_id`. The publication is not repeated, so a partly written pixelmap can remain in EMPAIA.
 
 Background is in [EMPAIA Integration](../architecture/empaia.md).
 

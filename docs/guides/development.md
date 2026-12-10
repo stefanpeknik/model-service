@@ -38,7 +38,7 @@ After you change `catalog/`, `src/components/` or `src/components/value_types/`,
 PYTHONPATH=src uv run tools/generate.py
 ```
 
-`tests/test_generated.py` fails until you do. Never edit `docs/reference/` by hand.
+`tests/test_generated.py` fails until you do. A new catalog file has no schema line yet, so `tests/catalog` fails on it with a `KeyError` until you run this. Never edit `docs/reference/` by hand.
 
 Before you commit, run the whole suite, the linter and the type checker:
 

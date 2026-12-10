@@ -33,6 +33,8 @@ torch.onnx.export(
 
 The runtime reads the graph's first input and first output, whatever their names.
 
+Keep the softmax in the graph, or export logits and add `{use: softmax}` to `post`.
+
 If the exported model is too large and ONNX splits it into multiple files, merge it back into one: the `onnx` runtime opens a single `.onnx` file. See [Troubleshooting: Large ONNX Model Export](troubleshooting.md#large-onnx-model-export-2gb).
 
 ## Upload the ONNX Artifact to MLflow
@@ -97,7 +99,7 @@ Pin the weights, so the file names bytes that can't change:
 
 - An `image` is RGB with shape `[3, height, width]`. Its `dtype` is `uint8` unless you write `dtype: float32`.
 - `shape` leaves out the batch axis. Every size is a fixed positive number.
-- `mpp` is the resolution in microns per pixel. Set it for a model that reads tiles: a pipeline then refuses to feed the model tiles cut at another resolution.
+- `mpp` is the resolution in microns per pixel, the one the model was trained at. Set it for a model that reads tiles: a pipeline then refuses to feed the model tiles cut at another resolution.
 
 **Output.** Every output is `float32`. There are two forms:
 
@@ -153,6 +155,8 @@ steps:
 
 The check can't tell two encoders with the same output shape apart, so pairing the head with the right encoder is up to you.
 
+Your head's graph receives `float32` batches of the encoder's output, `(N, 2, 1280)` after `virchow2`. The `tiles` step must cut tiles of the encoder's input size and `mpp`. A `resize` step in the pipeline changes the magnification without the `mpp` check seeing it, see [Transforms](../reference/components.md#transforms).
+
 ## Whole-Slide (WSI) Inference and Output Builders
 
 When predicting on an entire Whole-Slide Image (WSI):
@@ -187,7 +191,7 @@ Pipelines take patches the same way, at `deploy/helm/environments/<environment>/
 uv run pytest tests/catalog
 ```
 
-One run reports every mistake in every file and every environment's patches. It does not download weights or run the model. When it passes, regenerate the schemas and `docs/reference/` and commit them with your file, as [Development Setup](development.md#check-your-change) describes.
+One run reports every mistake in every file and every environment's patches. It does not download weights or run the model. A new file lacks the schema line that `tools/generate.py` writes at its top, so `test_every_catalog_file_fits_the_schema_it_names` fails with a `KeyError` until you run it. When it passes, regenerate the schemas and `docs/reference/` and commit them with your file, as [Development Setup](development.md#check-your-change) describes.
 
 ## Next Step
 

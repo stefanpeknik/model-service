@@ -198,6 +198,21 @@ Worker files decide which worker gets which credential: `HF_TOKEN`, `MLFLOW_TRAC
 
 Everything in the chart's `empaia` block is ignored while `empaia.apiUrls` is empty. Each key is described by its comment in `deploy/helm/values.yaml`; the [Deployment Guide](deployment-guide.md#enable-empaia-optional) shows a minimal block, and [EMPAIA Integration](../architecture/empaia.md) explains how the provider uses them.
 
+| Key | What it sets |
+| --- | --- |
+| `apiUrls` | App Service URLs that may receive job credentials. Empty turns EMPAIA off. |
+| `workspaceRoot` | Where the control plane and the pipeline runner mount the workspace claim. |
+| `workspaceClaim` | The claim the runner writes job outputs to and the control plane publishes from. Required with `apiUrls`. |
+| `slideVolume.existingClaim`, `slideVolume.mountPath` | The installation's slide claim, mounted read-only where its slide service mounts it. A slide outside `mountPath` is refused. |
+| `pixelmapDirectWrite.enabled`, `pixelmapDirectWrite.subPath` | Write pixelmap tiles straight into pixelmapd's store, a `subPath` of the slide claim, instead of uploading them. |
+| `dnsSearches` | Extra DNS search domains, for short App Service host names from another namespace. |
+| `marketplace.url` | The marketplace the apps are registered in. Empty: no registration. |
+| `marketplace.organizationId` | The organization that owns the apps. |
+| `marketplace.jesTarget` | This deployment's name in the installation's `JES_HTTP_TARGETS`, unique per installation. |
+| `marketplace.mdsUrl` | The Medical Data Service whose preprocessing triggers the control plane keeps. Empty: triggers are left alone. |
+| `marketplace.idpUrl`, `marketplace.clientId` | The identity provider and client for the marketplace's credentials. Empty `idpUrl`: no credentials. |
+| `marketplace.existingSecret`, `marketplace.clientSecretKey` | The Kubernetes Secret, and its key (`client-secret` by default), holding the client secret. Create it in the namespace yourself; it is not in `secrets.yaml`. |
+
 ## Related Guides
 
 - [Deployment Guide](deployment-guide.md)

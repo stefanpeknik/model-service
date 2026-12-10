@@ -77,7 +77,7 @@ Most pipelines have the same shape:
 
 Steps can continue after a gather. `score_threshold` after a `stitch`, followed by another `tiles` and model, cuts the slide again only where the first model scored high.
 
-The loader follows the value from the slide through every step and reports the first step that takes something other than it is given: value type, dtype, shape, resolution, and one item or many. In practice that means the `tile_size` and `mpp` of `tiles` must equal the height and width in the model's `input.shape` and its `input.mpp`.
+The loader follows the value from the slide through every step and reports the first step that takes something other than it is given: value type, dtype, shape, resolution, and one item or many. In practice that means the `tile_size` and `mpp` of `tiles` must equal the height and width in the model's `input.shape` and its `input.mpp`. Cut tiles at the encoder's input size rather than adding a [`resize`](../reference/components.md#resize-transform) step: `resize` changes the magnification, and the `mpp` check does not see it.
 
 ### Where Tiles Are Cut
 
@@ -121,9 +121,14 @@ You don't list inputs in the file. Every run gives a `slide`, and the steps decl
 
 ## Check the File
 
+A new file needs the `# yaml-language-server: $schema=…` first line that `tools/generate.py` writes, so run it first:
+
 ```bash
+PYTHONPATH=src uv run tools/generate.py
 uv run pytest tests/catalog
 ```
+
+Without that line, `test_every_catalog_file_fits_the_schema_it_names` fails with a `KeyError`.
 
 A `tiles` step with `tile_size: 256` in front of `virchow2`, which takes 224 px tiles, fails like this:
 
@@ -173,9 +178,10 @@ providers:
 | `outputs` | yes | The EAD type the pipeline's output is published as. |
 | `viewer` | no | Display settings of the case browser, per input and output. |
 
-- **Modes.** In `standalone` mode a user starts the app on a slide; `standalone: {parameters: [stride_fraction]}` lists the parameters the user may set. In `preprocessing` mode EMPAIA runs the app on new slides whose tags match one of the `triggers`, with the slide alone, so a pipeline that requires another input can only be standalone.
+- **Modes.** In `standalone` mode a user starts the app on a slide; `standalone: {parameters: [stride_fraction]}` lists the parameters the user may set. In `preprocessing` mode EMPAIA runs the app on new slides whose tags match one of the `triggers`, with the slide alone, so a pipeline that requires another input can only be standalone. An optional input such as `region_of_interest` is fine: preprocessing runs without it, over the whole slide. A trigger's `tissue` and `stain` are EMPAIA tag IDs from `src/model_service/providers/empaia/tags.csv`, or `ANY`.
 - **Inputs.** Each input's `type` picks a [converter](../reference/components.md#converters). Without an entry, `slide` is a `wsi` and `region_of_interest` is a `rectangle`.
 - **Outputs.** The key is the pipeline's `output` name and `type` picks a [publisher](../reference/components.md#publishers). `continuous_pixelmap` publishes a one-channel `score_grid`. No publisher takes an `embedding_table` yet, so an embeddings pipeline can't be an app.
+- **Viewer.** An output takes `render` (`shader`, `background`, `metric` or `none`), `visible` and `shader`. Which keys fit which EAD type is the case browser's schema, `src/model_service/providers/empaia/ead/aigopath-viewer.schema.json`, checked when the control plane builds the app.
 
 [EMPAIA Integration](../architecture/empaia.md) explains registration and how a job flows.
 
