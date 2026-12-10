@@ -52,7 +52,7 @@ podman build --ssh default -f deploy/images/Dockerfile.ray-gpu \
 - `Dockerfile.ray-cpu`: the Ray head and CPU workers.
 - `Dockerfile.ray-gpu`: GPU workers.
 
-`--ssh default` forwards your SSH agent to the step that fetches the EMPAIA SDK. `Dockerfile.cpu` and `Dockerfile.gpu` in the same folder are not used by the chart.
+`--ssh default` forwards your SSH agent to the step that fetches the EMPAIA SDK.
 
 A model file needs no new image. Rebuild only after a change under `src/`.
 
