@@ -1,82 +1,96 @@
 # Architecture Overview
 
-This page describes the Ray Serve layer that models and the pipeline
-runner run on. For pipelines, the control plane and the durable scheduler, see
-[How model-service is put together](core.md).
-
 This section provides a structured overview of Model Service's architecture.
 
-If you are new to the project, start here and then follow the links to the deeper pages.
+If you are new to the project, start here and then follow the links to the deeper pages. Terms are in the [Glossary](../glossary.md).
 
 ## Overview
 
-Problem solved: route HTTP inference requests to multiple Ray Serve applications while preserving clean service boundaries and independent scaling.
+Problem solved: route HTTP inference requests to multiple Ray Serve applications and run whole-slide pipelines, while preserving clean service boundaries and independent scaling.
 
-The diagram below summarizes Ray's head node (controller and HTTP proxy) and the worker nodes that run the data plane. The control plane (`model_service/control_plane/`) runs outside Ray; see [How model-service is put together](core.md).
+The diagram below summarizes the control plane outside Ray, the head-node Serve infrastructure and the worker-node execution plane used in this project.
 
 ## System Architecture
 
-Model Service is built on Kubernetes + KubeRay + Ray Serve:
+Model Service is built on Kubernetes + KubeRay + Ray Serve, with a FastAPI control plane and PostgreSQL beside the Ray cluster:
 
-```text
-+------------------------------------------------------------------+
-|                           Head Node                              |
-|                                                                  |
-|    +--------------+                    +-------------------+     |
-|    |  Controller  |<-------------------|    HTTP Proxy     |<---- Client Request
-|    | (Autoscaler) |   Update Config    |     (Ingress)     |     |
-|    +------+-------+                    +---------+---------+     |
-|           |                                      |               |
-+-----------+--------------------------------------+---------------+
-            | Manage                               | Route
-            v                                      v
-+------------------------------------------------------------------+
-|                         Worker Nodes                             |
-|                                                                  |
-|  +------------------------------------------------------------+  |
-|  |                       Application 1                        |  |
-|  |  +----------------------+        +----------------------+  |  |
-|  |  |     Deployment A     |        |     Deployment B     |  |  |
-|  |  | +--------+ +--------+|        | +--------+ +--------+|  |  |
-|  |  | |Replica | |Replica ||        | |Replica | |Replica ||  |  |
-|  |  | +--------+ +--------+|        | +--------+ +--------+|  |  |
-|  |  +----------------------+        +----------------------+  |  |
-|  +------------------------------------------------------------+  |
-|                                                                  |
-|  +------------------------------------------------------------+  |
-|  |                       Application 2                        |  |
-|  |               ...                                          |  |
-|  +------------------------------------------------------------+  |
-+------------------------------------------------------------------+
+```mermaid
+flowchart TD
+    C1["Client Request<br/>(pipelines, executions, EMPAIA)"]
+    C2["Client Request<br/>(raw inference on one tile)"]
+    subgraph outside["Outside Ray"]
+        CP["Control Plane<br/>(FastAPI, outside Ray)<br/>API, catalog, scheduler"]
+        PG[("PostgreSQL<br/>(executions)")]
+    end
+    subgraph ray["Ray cluster"]
+        subgraph head["Head Node"]
+            CTRL["Controller<br/>(Autoscaler)"]
+            PROXY["HTTP Proxy<br/>(Ingress)"]
+        end
+        subgraph workers["Worker Nodes"]
+            subgraph app_pr["Application: pipeline-runner"]
+                subgraph dep_pr["Deployment PipelineRunner"]
+                    PR1[Replica]
+                    PR2[Replica]
+                end
+            end
+            subgraph app_m["Application: #lt;model-id#gt; (one per model)"]
+                subgraph dep_m["Deployment Model"]
+                    M1[Replica]
+                    M2[Replica]
+                end
+            end
+            APP2["Application: #lt;model-id#gt;<br/>..."]
+        end
+    end
+    C1 --> CP
+    CP <--> PG
+    CP -->|"POST /pipelines/"| PROXY
+    C2 -->|"POST /#lt;model-id#gt;/"| PROXY
+    PROXY -->|Update Config| CTRL
+    CTRL -->|Manage| workers
+    PROXY -->|Route| workers
+    dep_pr -->|"DeploymentHandle: describe(), infer(tile)"| app_m
 ```
 
 ## Core Concepts & Hierarchy
 
-The client's request flows through several layers of the system:
+A raw inference request flows through several layers of the system:
 
 HTTP Proxy → Head Node → Worker Node → Application → Deployment → Replica.
+
+A pipeline run starts further out: Control Plane → Pipeline Runner, which then calls each model's application through a Deployment Handle, down to its replicas.
 
 Why this layering:
 
 - Keep routing and control concerns in the head node.
 - Keep model execution isolated in worker replicas.
 - Allow multiple models (CPU/GPU) to coexist under one gateway.
+- Keep admission, status and cancellation of pipeline runs outside Ray, so they keep working while Ray is down.
 
 The main components are:
 
 1. **Ray Service (The Platform)**: The Kubernetes Custom Resource (CR) that defines the entire Ray cluster and the Serve application(s) running on top of it.
 2. **Ray Cluster**: The physical set of Kubernetes pods, consisting of a **Head Node** and multiple **Worker Nodes**.
 3. **Infrastructure Actors**:
-   - **Controller**: Ray Serve's own management actor: applications, deployments and autoscaling (does not handle requests).
+   - **Controller**: Manages the control plane, API calls, and autoscaling (does not handle requests).
    - **HTTP Proxy**: Ingress point that routes requests to applications.
-4. **Serve Application (The Service Boundary)**: A standalone version of your code, including all its deployments and logic. Defined by an import path (e.g., `model_service.model_host.serve:app`, which every model uses).
+4. **Serve Application (The Service Boundary)**: A standalone version of your code, including all its deployments and logic. Defined by an import path.
 5. **Serve Deployment (The Functional Unit)**: A managed group of replicas. It defines scaling rules (`num_replicas`, `num_cpus`) and versioning.
 6. **Replica (The Execution Unit)**: A single Ray actor process running the deployment code inside a Worker Node.
+7. **Control Plane**: A FastAPI service outside Ray, with PostgreSQL. It serves the public API (`/v1/...`), holds the catalog, runs synchronous pipeline runs and schedules durable ones (executions). See [HTTP API](../guides/http-api.md).
+8. **Providers**: Decide where a run's inputs come from and where its result goes. **Shared storage** reads and writes files below allowed roots on a mounted volume. **EMPAIA** fetches inputs from the App Service and publishes results to it, see [EMPAIA Integration](empaia.md).
 
 ### Serve application vs Serve deployment
 
 - **Application**: deployable service boundary (routing, code entrypoint, runtime env).
 - **Deployment**: scaling unit (replicas), concurrency/queue limits, and resource options.
+
+### From the Catalog to Serve Applications
+
+Models and pipelines are YAML files in `catalog/models/` and `catalog/pipelines/`, built from components in `src/components/`. See [Adding New Models](../guides/adding-models.md), [Adding New Pipelines](../guides/adding-pipelines.md) and [Writing Components](../guides/writing-components.md).
+
+The Helm chart renders one Serve application per selected model at `/<model-id>` and a `pipeline-runner` application at `/pipelines`, and gives the control plane the whole catalog. How the chart turns model files into applications is in the [Configuration Reference](../guides/configuration-reference.md#2-application-definition).
 
 ### Internal Mechanisms
 
@@ -92,40 +106,31 @@ Models scale horizontally by adding/removing replicas.
 
 **Autoscaling Triggers:**
 
-- `target_ongoing_requests`: Target requests per replica
+- `target_ongoing_requests`: Target requests per replica (`serving.target_ongoing_requests` in the model file; half of `batching.max_size` by default)
 - Scale up when: requests > (replicas × target)
 - Scale down when: requests < (replicas × target)
 
+Replica bounds come from `serving.min_replicas` (0 by default) and `serving.max_replicas` (4 by default). The pipeline runner scales the same way, configured under `pipelineRunner.deployment` in the chart values.
+
 ### Vertical Scaling (Workers)
 
-Ray cluster scales by adding/removing worker pods:
+Ray cluster scales by adding/removing worker pods. Each worker group is a file in `deploy/helm/environments/<environment>/workers/`, listed in the environment's `workers` value:
 
 ```yaml
-workerGroupSpecs:
-  - groupName: cpu-workers
-    minReplicas: 0
-    maxReplicas: 4
+groupName: cpu-workers
+minReplicas: 0
+maxReplicas: 4
 ```
 
 ### Resource Sizing (Pods vs Replicas)
 
 It is important to distinguish between **Kubernetes Resources** (Pods) and **Ray Resources** (Replicas).
 
-- **Replica Sizing (`ray_actor_options`)**: Defines how much logical resource one model copy needs (e.g., `num_cpus: 1`).
+- **Replica Sizing (`resources` in the model file)**: Defines how much logical resource one model copy needs (e.g., `cpus: 4`, `gpus: 1`, `memory_gib: 12`). The chart turns it into the replica's `ray_actor_options`.
 - **Pod Sizing (`resources.limits`)**: Defines how big the physical container is.
 
 **Rule of Thumb**: Ensure your Pods are large enough to fit at least one (or N) replicas plus overhead (Python runtime, Object Store).
-i.e., `Pod CPU >= Replicas × num_cpus + Overhead`.
-
-### Placement (CPU vs GPU Workers)
-
-Ray places a replica on any node with enough free resources, so a CPU-only
-replica could take a GPU worker's free CPUs and leave its model
-unschedulable. The chart prevents this with a custom resource
-(`cpuWorkerResource` in `values.yaml`): CPU worker groups advertise
-`cpu_worker` through `rayStartParams.resources`, and the pipeline runner
-requests a unit of it in `ray_actor_options.resources`.
-Models don't request it and go wherever their GPU fits.
+i.e., `Pod CPU >= Replicas × cpus + Overhead`.
 
 ## Autoscaling Architecture
 
@@ -134,6 +139,8 @@ The Ray Serve Autoscaler runs inside the **Controller** actor and manages the nu
 1. **Metrics Collection**: Replicas and DeploymentHandle push metrics (queue size, active queries) to the Controller.
 2. **Decision Making**: The Autoscaler periodically checks these metrics against targets (like `target_ongoing_requests`).
 3. **Scaling Action**: The Controller adds or removes Replica actors to meet demand.
+
+When a new replica does not fit on the running workers, the KubeRay autoscaler adds a worker pod from a group that can hold it, and removes workers that have been idle for 60 seconds.
 
 ## Fault Tolerance
 
@@ -144,11 +151,14 @@ Ray Serve is designed to be resilient to failures:
 - **Controller Failure**: If the Controller itself fails, Ray (via GCS) restarts it. Autoscaling pauses during downtime but resumes upon recovery.
 - **Node Failure**: KubeRay (managing the cluster) detects node failures and provisions new pods. Ray Serve then eventually schedules actors on the new nodes.
 
+Pipeline runs add their own recovery on top, see [Request Lifecycle](request-lifecycle.md#what-a-deploy-or-a-lost-replica-does-to-a-run).
+
 ## Design Principles
 
-1. **Declarative configuration**: models and pipelines are catalog files; Helm renders them into Serve applications.
-2. **Separation of concerns**: components hold the code, catalog files the models and jobs, the chart the infrastructure.
-3. **Elastic scaling**: scale to zero when idle, scale up on demand.
+1. **Declarative Configuration**: Models, pipelines and infrastructure defined in YAML, checked as a whole before anything runs, assembled with Helm.
+2. **Separation of Concerns**: Components (Python), Models and Pipelines (catalog YAML), Infrastructure (K8s).
+3. **Elastic Scaling**: Scale to zero when idle, scale up on demand.
+4. **Developer Experience**: Simple model implementation, easy local testing: a model is a YAML file with no serving code, and [`uv run pytest tests/catalog`](../guides/development.md#check-your-change) checks it.
 
 ## Metrics & Debugging
 
@@ -158,7 +168,8 @@ Common commands:
 kubectl get pods -n <namespace>
 kubectl top pods -n <namespace>
 kubectl logs -n <namespace> <pod-name>
-kubectl describe rayservice <release-name> -n <namespace>
+kubectl describe rayservice <release> -n <namespace>
+kubectl logs -n <namespace> deployment/<release>-control-plane
 ```
 
 Ray can export Prometheus metrics (when metrics collection/export is enabled):
@@ -171,5 +182,7 @@ Ray can export Prometheus metrics (when metrics collection/export is enabled):
 ## Next Steps
 
 - [Request lifecycle](request-lifecycle.md)
-- [How the chart deploys the catalog](deployment.md)
-- [Add a model](../guides/add-a-model.md)
+- [EMPAIA integration](empaia.md)
+- [Deployment guide](../guides/deployment-guide.md)
+- [Configuration reference](../guides/configuration-reference.md)
+- [Adding new models](../guides/adding-models.md)

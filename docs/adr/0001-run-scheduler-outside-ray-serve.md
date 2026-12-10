@@ -5,7 +5,7 @@ date: 2026-10-07
 
 # Run the execution scheduler outside Ray Serve
 
-Keep the durable execution scheduler in its own service, with a process and deployment lifecycle independent of Ray Serve and GPU workers. This keeps admission, status reads, cancellation requests, and deadline maintenance available during Ray or compute outages, provided the scheduler and PostgreSQL remain reachable. The user confirmed this reasoning on October 7; this records the existing deployment decision and makes no runtime change.
+Keep the durable execution scheduler in its own service, with a process and deployment lifecycle independent of Ray Serve and GPU workers. This keeps admission, status reads, cancellation requests, and deadline maintenance available during Ray or compute outages, provided the scheduler and PostgreSQL remain reachable.
 
 ## Why
 
@@ -13,8 +13,7 @@ Ray owns workflow and model computation. The scheduler owns durable admission, c
 
 The separation concerns availability. PostgreSQL records, transaction guarantees, leases, and fencing provide execution durability and safe recovery. A scheduler hosted inside Ray Serve could retain those mechanisms, but its public operations and background tasks would also depend on the availability of its Serve deployment and its host resources. Persisted executions could survive while admission and monitoring were unavailable.
 
-The final standalone validation admitted execution
-`2285eb27-8040-4bd6-a8c7-f39e6168b809` with GPU capacity at zero. Admission and polling remained available, the Serve controller restarted while workers were absent, and the execution succeeded after GPU capacity returned. A separate in-flight scheduler replacement recovered work through lease expiry. These observations support the separation; they do not establish availability through every possible Ray outage. See the [recorded validation](../history/final-standalone-validation-2026-10-06.md).
+A validation run admitted an execution with GPU capacity at zero. Admission and polling remained available, the Serve controller restarted while workers were absent, and the execution succeeded after GPU capacity returned. A separate in-flight scheduler replacement recovered work through lease expiry. These observations support the separation; they do not establish availability through every possible Ray outage.
 
 ## Alternatives considered
 
@@ -34,6 +33,4 @@ The final standalone validation admitted execution
 
 ## Implementation and requirements
 
-The current source separates [public application wiring](../../src/model_service/control_plane/app_factory.py), [durable orchestration](../../src/model_service/control_plane/scheduler/README.md), and [pipeline dispatch](../../src/model_service/control_plane/scheduler/dispatch.py). The [control-plane Deployment](../../deploy/helm/templates/control-plane-deployment.yaml), which runs the scheduler, is distinct from the [RayService](../../deploy/helm/templates/rayservice.yaml). Workflow processing became pipelines; the pipeline runner is reached over the same HTTP dispatch boundary.
-
-The primary requirements were the [durable workflow specification](../history/durable-workflow-execution.md); the [components specification](../history/components-spec.md) keeps the scheduler as it is. This ADR records placement rationale and alternatives; it changes no ticket status or validation boundary. The October 7 package moves are local source changes, not a new deployment validation.
+The current source separates public application wiring (`src/model_service/control_plane/app_factory.py`), durable orchestration (`src/model_service/control_plane/scheduler/README.md`), and pipeline dispatch (`src/model_service/control_plane/scheduler/dispatch.py`). The control-plane Deployment (`deploy/helm/templates/control-plane-deployment.yaml`), which runs the scheduler, is distinct from the RayService (`deploy/helm/templates/rayservice.yaml`). Workflow processing became pipelines; the pipeline runner is reached over the same HTTP dispatch boundary.

@@ -3,15 +3,15 @@
 Model-service runs **models** and whole-slide **pipelines**, both YAML
 files in `catalog/` built from **components** in `src/components/`.
 `src/model_service/` is the plumbing that loads, checks and runs them. Start at
-[docs/architecture/core.md](docs/architecture/core.md); terms are in
+[docs/architecture/overview.md](docs/architecture/overview.md); terms are in
 [docs/glossary.md](docs/glossary.md).
 
 - Adding or changing a model file: follow
-  [docs/guides/add-a-model.md](docs/guides/add-a-model.md).
+  [docs/guides/adding-models.md](docs/guides/adding-models.md).
 - Adding or changing a pipeline file, or its `providers.empaia`: follow
-  [docs/guides/add-a-pipeline.md](docs/guides/add-a-pipeline.md).
+  [docs/guides/adding-pipelines.md](docs/guides/adding-pipelines.md).
 - Writing or changing a component or a data format: follow
-  [docs/guides/write-a-component.md](docs/guides/write-a-component.md).
+  [docs/guides/writing-components.md](docs/guides/writing-components.md).
 - Looking up a component's options, a model, a pipeline or a format:
   read `docs/reference/`. It is generated; after changing components,
   `src/components/value_types/` or `catalog/`, run
@@ -20,8 +20,8 @@ files in `catalog/` built from **components** in `src/components/`.
 - Checking catalog files: `uv run pytest tests/catalog`. Before deploying a
   component or catalog change, run the whole suite: `uv run pytest`.
 
-`docs/history/` and the dated `docs/operations/` records describe earlier
-designs and the plans that replaced them. They are records, not instructions.
+The dated `docs/operations/` records describe earlier designs and the plans
+that replaced them. They are records, not instructions.
 
 Keep documentation aligned with changes. Record live validation separately from
 local test results, in a dated file under `docs/operations/`.

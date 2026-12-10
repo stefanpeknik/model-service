@@ -2,7 +2,7 @@
 
 # Components
 
-A catalog file names a component with `{use: <name>, …options}`; EMPAIA converters and publishers are picked by `type:` instead. A component's kind decides where it may be named, and its folder under `src/components/` says the same. To write one, see [Write a component](../guides/write-a-component.md).
+A catalog file names a component with `{use: <name>, …options}`; EMPAIA converters and publishers are picked by `type:` instead. A component's kind decides where it may be named, and its folder under `src/components/` says the same. To write one, see [Write a component](../guides/writing-components.md).
 
 | Kind | Usable in | Folder |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ A gated repository needs `HF_TOKEN` in the environment.
 - **Usable in:** model `loader:`
 - **Example:** `{use: huggingface, repo: paige-ai/Virchow2, revision: 3158645804b69e3f3bc4439d4116edddf0840a72}`
 - **Used in:** [`prov-gigapath`](models.md#prov-gigapath), [`virchow2`](models.md#virchow2)
-- **Code:** [`src/components/loaders/huggingface.py`](../../src/components/loaders/huggingface.py)
+- **Code:** `src/components/loaders/huggingface.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -50,7 +50,7 @@ the cluster the path must be on a mounted volume.
 - **Usable in:** model `loader:`
 - **Example:** `{use: local, path: /data/model.onnx}`
 - **Used in:** no catalog file yet
-- **Code:** [`src/components/loaders/local.py`](../../src/components/loaders/local.py)
+- **Code:** `src/components/loaders/local.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -69,7 +69,7 @@ that run; `sha256:` pins them.
 - **Usable in:** model `loader:`
 - **Example:** `{use: mlflow, uri: 'mlflow-artifacts:/0/0123456789abcdef/artifacts/model.onnx'}`
 - **Used in:** [`episeg-1`](models.md#episeg-1), [`prostate-classifier-1`](models.md#prostate-classifier-1)
-- **Code:** [`src/components/loaders/mlflow.py`](../../src/components/loaders/mlflow.py)
+- **Code:** `src/components/loaders/mlflow.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -94,7 +94,7 @@ directory, so a changed model never reuses a stale engine.
 - **Usable in:** model `runtime:`
 - **Example:** `{use: onnx}`
 - **Used in:** [`episeg-1`](models.md#episeg-1), [`prostate-classifier-1`](models.md#prostate-classifier-1)
-- **Code:** [`src/components/runtimes/onnx.py`](../../src/components/runtimes/onnx.py)
+- **Code:** `src/components/runtimes/onnx.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -122,7 +122,7 @@ model's, as float32.
 - **Usable in:** model `runtime:`
 - **Example:** `{use: timm}`
 - **Used in:** [`prov-gigapath`](models.md#prov-gigapath), [`virchow2`](models.md#virchow2)
-- **Code:** [`src/components/runtimes/timm.py`](../../src/components/runtimes/timm.py)
+- **Code:** `src/components/runtimes/timm.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -157,7 +157,7 @@ torchvision does.
 - **Takes:** `image uint8[3,?,?]`
 - **Gives:** `image uint8[3,size,size]`
 - **Used in:** [`prov-gigapath`](models.md#prov-gigapath), [`virchow2`](models.md#virchow2)
-- **Code:** [`src/components/transforms/center_crop.py`](../../src/components/transforms/center_crop.py)
+- **Code:** `src/components/transforms/center_crop.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -175,7 +175,7 @@ Gives a classifier's per-tile scores the axes of a score map.
 - **Takes:** `float32[c]`
 - **Gives:** `scores float32[c,1,1]`
 - **Used in:** [`prostate-classifier-1`](models.md#prostate-classifier-1)
-- **Code:** [`src/components/transforms/class_scores.py`](../../src/components/transforms/class_scores.py)
+- **Code:** `src/components/transforms/class_scores.py`
 
 ### `cls_mean_pool` (transform)
 
@@ -195,7 +195,7 @@ the transform runs.
 - **Takes:** `float32[tokens,dim]`
 - **Gives:** `embedding float32[2,dim]`
 - **Used in:** [`virchow2`](models.md#virchow2)
-- **Code:** [`src/components/transforms/cls_mean_pool.py`](../../src/components/transforms/cls_mean_pool.py)
+- **Code:** `src/components/transforms/cls_mean_pool.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -218,7 +218,7 @@ resolution can be used. The run must give the input.
 - **Gives:** `slide object (one item)`
 - **Inputs (example options):** `tissue_mask` (required)
 - **Used in:** [`prostate-heatmap-mask`](pipelines.md#prostate-heatmap-mask)
-- **Code:** [`src/components/transforms/mask_input.py`](../../src/components/transforms/mask_input.py)
+- **Code:** `src/components/transforms/mask_input.py`
 
 ### `normalize` (transform)
 
@@ -234,7 +234,7 @@ the result matches it bit for bit.
 - **Takes:** `image uint8[3,height,width]`
 - **Gives:** `float32[3,height,width]`
 - **Used in:** [`prov-gigapath`](models.md#prov-gigapath), [`virchow2`](models.md#virchow2)
-- **Code:** [`src/components/transforms/normalize.py`](../../src/components/transforms/normalize.py)
+- **Code:** `src/components/transforms/normalize.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -255,7 +255,7 @@ Prov-GigaPath's class token.
 - **Takes:** `float32[dim]`
 - **Gives:** `embedding float32[1,dim]`
 - **Used in:** [`prov-gigapath`](models.md#prov-gigapath)
-- **Code:** [`src/components/transforms/one_summary.py`](../../src/components/transforms/one_summary.py)
+- **Code:** `src/components/transforms/one_summary.py`
 
 ### `read_level` (item transform)
 
@@ -271,7 +271,7 @@ placed over that level at scale 1.
 - **Takes:** `slide object (one item)`
 - **Gives:** `image uint8[3,?,?] (one item)`
 - **Used in:** no catalog file yet
-- **Code:** [`src/components/transforms/read_level.py`](../../src/components/transforms/read_level.py)
+- **Code:** `src/components/transforms/read_level.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -296,7 +296,7 @@ the chain's mpp check seeing it.
 - **Takes:** `image uint8[3,?,?]`
 - **Gives:** `image uint8[3,?,?]`
 - **Used in:** [`prov-gigapath`](models.md#prov-gigapath), [`virchow2`](models.md#virchow2)
-- **Code:** [`src/components/transforms/resize.py`](../../src/components/transforms/resize.py)
+- **Code:** `src/components/transforms/resize.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -318,7 +318,7 @@ nothing valid.
 - **Gives:** `slide object (one item)`
 - **Inputs (example options):** `region_of_interest` (optional)
 - **Used in:** [`episeg-heatmap`](pipelines.md#episeg-heatmap), [`prostate-heatmap-mask`](pipelines.md#prostate-heatmap-mask), [`prostate-heatmap`](pipelines.md#prostate-heatmap), [`prov-gigapath-embeddings`](pipelines.md#prov-gigapath-embeddings), [`virchow2-embeddings`](pipelines.md#virchow2-embeddings)
-- **Code:** [`src/components/transforms/roi.py`](../../src/components/transforms/roi.py)
+- **Code:** `src/components/transforms/roi.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -337,7 +337,7 @@ epithelium score.
 - **Takes:** `float32[h,w]`
 - **Gives:** `scores float32[1,h,w]`
 - **Used in:** [`episeg-1`](models.md#episeg-1)
-- **Code:** [`src/components/transforms/score_map.py`](../../src/components/transforms/score_map.py)
+- **Code:** `src/components/transforms/score_map.py`
 
 ### `score_threshold` (item transform)
 
@@ -356,7 +356,7 @@ nothing.
 - **Takes:** `scores float32[1,?,?] (one item)`
 - **Gives:** `slide object (one item)`
 - **Used in:** no catalog file yet
-- **Code:** [`src/components/transforms/score_threshold.py`](../../src/components/transforms/score_threshold.py)
+- **Code:** `src/components/transforms/score_threshold.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -374,7 +374,7 @@ its sigmoid.
 - **Takes:** `float32[...]`
 - **Gives:** `float32[...]`
 - **Used in:** no catalog file yet
-- **Code:** [`src/components/transforms/sigmoid.py`](../../src/components/transforms/sigmoid.py)
+- **Code:** `src/components/transforms/sigmoid.py`
 
 ### `softmax` (transform)
 
@@ -389,7 +389,7 @@ item, so a `(channels, 1, 1)` score map works as well as `(channels,)`.
 - **Takes:** `float32[...]`
 - **Gives:** `float32[...]`
 - **Used in:** no catalog file yet
-- **Code:** [`src/components/transforms/softmax.py`](../../src/components/transforms/softmax.py)
+- **Code:** `src/components/transforms/softmax.py`
 
 ### `tissue_otsu` (item transform)
 
@@ -409,7 +409,7 @@ uniform to threshold, is refused; use a pipeline without this transform.
 - **Takes:** `slide object (one item)`
 - **Gives:** `slide object (one item)`
 - **Used in:** [`episeg-heatmap`](pipelines.md#episeg-heatmap), [`prostate-heatmap`](pipelines.md#prostate-heatmap), [`prov-gigapath-embeddings`](pipelines.md#prov-gigapath-embeddings), [`virchow2-embeddings`](pipelines.md#virchow2-embeddings)
-- **Code:** [`src/components/transforms/tissue_otsu.py`](../../src/components/transforms/tissue_otsu.py)
+- **Code:** `src/components/transforms/tissue_otsu.py`
 
 ## Splits
 
@@ -435,7 +435,7 @@ smaller than a tile.
 - **Takes:** `slide object (one item)`
 - **Gives:** `image uint8[3,tile_size,tile_size]`
 - **Used in:** [`episeg-heatmap`](pipelines.md#episeg-heatmap), [`prostate-heatmap-mask`](pipelines.md#prostate-heatmap-mask), [`prostate-heatmap`](pipelines.md#prostate-heatmap), [`prov-gigapath-embeddings`](pipelines.md#prov-gigapath-embeddings), [`virchow2-embeddings`](pipelines.md#virchow2-embeddings)
-- **Code:** [`src/components/splits/tiles.py`](../../src/components/splits/tiles.py)
+- **Code:** `src/components/splits/tiles.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -471,7 +471,7 @@ the rows.
 - **Takes:** `embedding float32[?,?]`
 - **Gives:** `table object (one item)`
 - **Used in:** [`prov-gigapath-embeddings`](pipelines.md#prov-gigapath-embeddings), [`virchow2-embeddings`](pipelines.md#virchow2-embeddings)
-- **Code:** [`src/components/gathers/stack.py`](../../src/components/gathers/stack.py)
+- **Code:** `src/components/gathers/stack.py`
 
 ### `stitch` (gather)
 
@@ -488,7 +488,7 @@ order on every run and the map is the same to the bit.
 - **Takes:** `scores float32[c,?,?]`
 - **Gives:** `scores float32[c,?,?] (one item)`
 - **Used in:** [`episeg-heatmap`](pipelines.md#episeg-heatmap), [`prostate-heatmap-mask`](pipelines.md#prostate-heatmap-mask), [`prostate-heatmap`](pipelines.md#prostate-heatmap)
-- **Code:** [`src/components/gathers/stitch.py`](../../src/components/gathers/stitch.py)
+- **Code:** `src/components/gathers/stitch.py`
 
 ## Converters
 
@@ -510,7 +510,7 @@ annotation's ID.
 - **Example:** `{inputs: {<name>: {type: circle}}}`
 - **EAD input type:** `circle`
 - **Used in:** no catalog file yet
-- **Code:** [`src/components/providers/empaia/converters/circle.py`](../../src/components/providers/empaia/converters/circle.py)
+- **Code:** `src/components/providers/empaia/converters/circle.py`
 
 ### `collection` (converter)
 
@@ -524,7 +524,7 @@ the region-of-interest class.
 - **Example:** `{inputs: {<name>: {type: collection, items: polygon}}}`
 - **EAD input type:** `collection`
 - **Used in:** [`prostate-heatmap`](pipelines.md#prostate-heatmap)
-- **Code:** [`src/components/providers/empaia/converters/collection.py`](../../src/components/providers/empaia/converters/collection.py)
+- **Code:** `src/components/providers/empaia/converters/collection.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -541,7 +541,7 @@ annotation's ID.
 - **Example:** `{inputs: {<name>: {type: polygon}}}`
 - **EAD input type:** `polygon`
 - **Used in:** no catalog file yet
-- **Code:** [`src/components/providers/empaia/converters/polygon.py`](../../src/components/providers/empaia/converters/polygon.py)
+- **Code:** `src/components/providers/empaia/converters/polygon.py`
 
 ### `rectangle` (converter)
 
@@ -554,7 +554,7 @@ annotation's ID.
 - **Example:** `{inputs: {<name>: {type: rectangle}}}`
 - **EAD input type:** `rectangle`
 - **Used in:** no catalog file yet
-- **Code:** [`src/components/providers/empaia/converters/rectangle.py`](../../src/components/providers/empaia/converters/rectangle.py)
+- **Code:** `src/components/providers/empaia/converters/rectangle.py`
 
 ### `wsi` (converter)
 
@@ -569,7 +569,7 @@ volume, is refused: model-service does not download slides.
 - **Example:** `{inputs: {<name>: {type: wsi}}}`
 - **EAD input type:** `wsi`
 - **Used in:** [`prostate-heatmap`](pipelines.md#prostate-heatmap)
-- **Code:** [`src/components/providers/empaia/converters/wsi.py`](../../src/components/providers/empaia/converters/wsi.py)
+- **Code:** `src/components/providers/empaia/converters/wsi.py`
 
 ## Publishers
 
@@ -597,7 +597,7 @@ hold probabilities, not logits.
 - **Reads:** value type `scores`
 - **EAD output types:** `continuous_pixelmap`
 - **Used in:** [`prostate-heatmap`](pipelines.md#prostate-heatmap)
-- **Code:** [`src/components/providers/empaia/publishers/continuous_pixelmap.py`](../../src/components/providers/empaia/publishers/continuous_pixelmap.py)
+- **Code:** `src/components/providers/empaia/publishers/continuous_pixelmap.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -617,7 +617,7 @@ anything is posted.
 - **Reads:** value type `value`
 - **EAD output types:** `bool`, `float`, `integer`, `string`
 - **Used in:** no catalog file yet
-- **Code:** [`src/components/providers/empaia/publishers/primitive.py`](../../src/components/providers/empaia/publishers/primitive.py)
+- **Code:** `src/components/providers/empaia/publishers/primitive.py`
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |

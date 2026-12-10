@@ -1,8 +1,10 @@
 # Batching (How It Works Under the Hood)
 
-Batching in Ray Serve is a **replica-local request coalescing** mechanism.
+Batching in Model Service is a **replica-local request coalescing** mechanism.
 
 It improves throughput when your model can process multiple inputs more efficiently together (common for GPU inference).
+
+Every model is batched; a model file only sets the limits.
 
 ## Where batching happens
 
@@ -15,27 +17,20 @@ Requests only become eligible for batching after they:
 
 See also: **[Request lifecycle](request-lifecycle.md)**.
 
-## What you configure
+## The API surface (what you configure)
 
-In plain Ray Serve code, batching is enabled by decorating an **async** method
-with `@serve.batch` and its `max_batch_size` and `batch_wait_timeout_s`.
-Models don't need that code: the generic host batches with its own
-batcher (`src/model_service/model_host/batching.py`), which behaves the
-same way and runs off Serve too, so the host can be tested without Ray. A
-model file sets it:
+Batching is configured by the `batching` block of the model file:
 
-- `batching.max_size`: the most tiles in one batch (`max_batch_size`);
-- `batching.wait_s`: how long the first tile waits for more before a smaller
-  batch leaves (`batch_wait_timeout_s`).
+```yaml
+batching: {max_size: 256, wait_s: 0.05}
+```
 
-The runtime returns one output per tile, in order.
+- `max_size`: upper bound for how many requests are grouped into one batch execution
+- `wait_s`: maximum time to wait (since the first queued item) before flushing a smaller batch
 
-A model whose `input.shape` has an unknown size is not batched: each input of
-a varying shape runs alone, in a worker thread, so the replica's event loop
-and `describe()` stay responsive, and `batching` then only sizes the pipeline
-runner's in-flight count.
+The runtime must return **one result per input** (same batch length, same order); the host checks the row count.
 
-## What Serve actually does internally
+## What the batcher actually does internally
 
 Conceptually, each replica maintains an internal structure like:
 
@@ -45,49 +40,47 @@ Conceptually, each replica maintains an internal structure like:
 
 ### 1. Collection phase (buffering)
 
-Incoming requests that hit the batched method are appended to a replica-local buffer.
+Incoming requests, after the input check and the `pre` transforms, are appended to a replica-local buffer.
 
 Each buffered entry stores:
 
-- the request arguments (or decoded payload)
+- the preprocessed tile
 - a future representing that request’s eventual response
 
 ### 2. Flush conditions (size or time)
 
 The buffer is flushed when either condition becomes true:
 
-- **Size trigger**: buffer length reaches `max_batch_size`
-- **Time trigger**: `batch_wait_timeout_s` elapses since the **first** item currently in the buffer
+- **Size trigger**: buffer length reaches `max_size`
+- **Time trigger**: `wait_s` elapses since the **first** item currently in the buffer
 
-This is why batching can increase latency at low QPS: a request may wait up to `batch_wait_timeout_s` for more arrivals.
+This is why batching can increase latency at low QPS: a request may wait up to `wait_s` for more arrivals.
 
 ### 3. Execution phase (single call)
 
-Serve invokes your batched handler **once** with a list of inputs.
+The host invokes the runtime **once** with the whole batch:
 
-This is where you typically vectorize:
-
-- stack/concat tensors
+- stack the tiles into one array
 - run one forward pass
-- split/scatter outputs back
+- split the output back into one row per tile
 
 ### 4. Scatter phase (complete futures)
 
-When the batched handler returns a list of outputs, Serve resolves the stored futures in order.
+When the runtime returns, the batcher resolves the stored futures in order. If the batch fails, every request in it gets the error.
 
-Each original HTTP request then completes independently with its corresponding output.
+Each original request then completes independently with its corresponding output, after its own `post` transforms and output check.
 
 ## Configuration & Tuning
 
-For a deep dive into how batching interacts with concurrency limits (specifically why `max_ongoing_requests` must be larger than `max_batch_size`), see **[Queues and backpressure](queues-and-backpressure.md)**.
+For a deep dive into how batching interacts with concurrency limits (specifically why `max_ongoing_requests` must be larger than `max_size`), see **[Queues and backpressure](queues-and-backpressure.md)**.
 
 Quick tips:
 
-- Increase `batching.max_size` if the model benefits from larger batches and you have headroom.
-- Increase `batching.wait_s` to favor fuller batches; decrease it to favor latency.
+- Increase `max_size` if the model benefits from larger batches and you have headroom. It is part of the model's digest, so changing it changes the model's version.
+- Increase `wait_s` to favor fuller batches; decrease it to favor latency.
 
 ## Next
 
 - Request flow including queue points: [Request lifecycle](request-lifecycle.md)
 - Queueing and rejection controls: [Queues and backpressure](queues-and-backpressure.md)
-- What each block of a model file sets: [How the chart deploys the catalog](deployment.md)
+- “Knobs” reference and meanings: [Configuration reference](../guides/configuration-reference.md)

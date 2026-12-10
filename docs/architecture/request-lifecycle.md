@@ -1,79 +1,37 @@
 # Request Lifecycle in Detail
 
-This document traces the path of a single inference request through the Model Service stack, from the external HTTP client down to the Ray Core task execution.
+This document traces the path of a single inference request through the Model Service stack, from the external HTTP client down to the Ray Core task execution, and then the path of a pipeline run, from the control plane to the output file.
 
 It also highlights **where requests queue** and which settings control queueing vs rejection.
 
 ## High-Level Flow
 
-Overview: one ingress can expose multiple model routes, each backed by its own Serve application and deployment policy.
+Overview: one ingress can expose multiple model routes, each backed by its own Serve application and deployment policy. The same path carries a raw inference request from a client (`POST /<model-id>/`) and each tile the pipeline runner sends to a model; for the runner, the caller is the runner replica instead of the HTTP Proxy.
 
-```text
-+--------------------------------------------------------------------+
-|                           External Client                           |
-|                                                                    |
-| HTTP Request                                                       |
-+-------------------------------+------------------------------------+
-                                |
-                                v
-+--------------------------------------------------------------------+
-|                       K8s Service / Ingress                        |
-+-------------------------------+------------------------------------+
-                                |
-                                v
-+--------------------------------------------------------------------+
-|                       Head / Worker Nodes                          |
-|                                                                    |
-|  +---------------------------+                                     |
-|  | HTTP Proxy Actor          |                                     |
-|  | (ServeHTTPProxy)          |                                     |
-|  +-------------+-------------+                                     |
-|                | create DeploymentHandle                           |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | Deployment Handle         |                                     |
-|  | (client-side queue)       |                                     |
-|  +-------------+-------------+                                     |
-|                | enqueue / backpressure                            |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | Serve Router              |                                     |
-|  | (replica selection)       |                                     |
-|  +-------------+-------------+                                     |
-|                | PushTask RPC                                      |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | Replica Actor             |                                     |
-|  | (deployment instance)     |                                     |
-|  +-------------+-------------+                                     |
-|                | execute                                           |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | Ray Worker Process        |                                     |
-|  +-------------+-------------+                                     |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | User Model Code           |                                     |
-|  | (inference / logic)       |                                     |
-|  +-------------+-------------+                                     |
-|                | result                                            |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | Plasma Object Store       |  <- large payloads (optional)       |
-|  +-------------+-------------+                                     |
-|                | ObjectRef / inline                                |
-|                v                                                   |
-|  +---------------------------+                                     |
-|  | HTTP Proxy Actor          |                                     |
-|  +-------------+-------------+                                     |
-|                | HTTP Response                                     |
-+----------------+---------------------------------------------------+
-                 |
-                 v
-+--------------------------------------------------------------------+
-|                           External Client                           |
-|                         200 OK Response                             |
-+--------------------------------------------------------------------+
+```mermaid
+flowchart TD
+    C1["External Client<br/>HTTP Request"]
+    SVC["K8s Service<br/>(#lt;release#gt;-serve-svc)"]
+    subgraph nodes["Head / Worker Nodes"]
+        PX1["HTTP Proxy Actor<br/>(ServeHTTPProxy)"]
+        DH["Deployment Handle<br/>(client-side queue)"]
+        RT["Serve Router<br/>(replica selection)"]
+        RA["Replica Actor<br/>(deployment instance)"]
+        WP[Ray Worker Process]
+        MH["Model Host<br/>(pre, batch, runtime, post)"]
+        PL["Plasma Object Store<br/>(large payloads, optional)"]
+        PX2[HTTP Proxy Actor]
+    end
+    C2["External Client<br/>200 OK Response"]
+    C1 --> SVC --> PX1
+    PX1 -->|create DeploymentHandle| DH
+    DH -->|enqueue / backpressure| RT
+    RT -->|PushTask RPC| RA
+    RA -->|execute| WP
+    WP --> MH
+    MH -->|result| PL
+    PL -->|"ObjectRef / inline"| PX2
+    PX2 -->|HTTP Response| C2
 ```
 
 ## Step-by-Step Breakdown
@@ -83,18 +41,20 @@ Overview: one ingress can expose multiple model routes, each backed by its own S
 **Component**: `ServeHTTPProxy` actor (running on Head or Worker nodes).
 
 1.  **Receive**: The request hits the Uvicorn server running inside the Proxy actor.
-2.  **Route Matching**: The proxy inspects the URL path to match it against active **Applications** and their **Ingress Deployments**.
+2.  **Route Matching**: The proxy inspects the URL path to match it against active **Applications** and their **Ingress Deployments**: `/<model-id>` for a model, `/pipelines` for the pipeline runner.
 3.  **Handle Creation**: The proxy uses a `DeploymentHandle` to forward the request. It does **not** send the request directly to a replica yet.
 
 ### 2. Queueing & Backpressure (Deployment Handle)
 
-**Component**: `DeploymentHandle` (client-side in the Proxy).
+**Component**: `DeploymentHandle` (client-side in the Proxy, or in the pipeline runner replica for its model calls).
 
 The request enters a **Handle Queue** managed by the caller (the Proxy).
 
 - **Assignment**: The handle checks for available slots in the target Deployment.
 - **Backpressure**: If replicas are saturated (`max_ongoing_requests`), the request stays in this queue instead of being pushed to a replica.
 - **Rejection**: If the handle queue grows beyond `max_queued_requests`, the request is rejected with an overload-style error (client-visible backpressure).
+
+For a model, both limits come from the model file's `serving` block (`serving.max_ongoing_requests`, `serving.max_queued_requests`).
 
 **Where this queue lives**: inside the process that is making the call (here: the HTTP Proxy). It is not a replica-local queue.
 
@@ -120,11 +80,12 @@ When a slot is available:
 1.  **Receive**: The Worker process hosting the Replica actor receives the message.
 2.  **Deserialization**:
     - **Small Data**: Unpickled directly from the message.
-    - **Large Data**: If the request payload is large, it may be retrieved from the **Plasma Object Store** (shared memory).
-3.  **Asyncio Loop**: The request enters the actor's entrypoint (usually `__call__`).
+    - **Large Data**: Large payloads (tiles and score maps the pipeline runner sends and receives) go through the object store; size it with `object-store-memory` in the worker file.
+3.  **Asyncio Loop**: The request enters the actor's entrypoint: the `POST /` route for raw inference, or the `infer()` handle method for the pipeline runner. Every model runs the same model host.
 4.  **Replica Concurrency Limit**: The replica will not run more than `max_ongoing_requests` concurrently. Requests beyond that should not be dispatched to this replica; instead they remain queued at the caller-side handle.
-5.  **Batching**: The request waits in the replica's batching buffer until `batching.max_size` tiles are there or `batching.wait_s` has passed (see [Batching](batching.md)).
-6.  **Inference**: The model's runtime runs on the batch, between its `pre:` and `post:` transforms.
+5.  **Input Check and Preprocessing**: The value is checked against the model's `input`, and the `pre` transforms run on it alone.
+6.  **Batching**: The tile waits in the model host's batcher until either `batching.max_size` tiles are waiting or the `batching.wait_s` wait ends (see [Batching](batching.md)).
+7.  **Inference**: The runtime runs once on the stacked batch. Each tile's row then goes through the `post` transforms and is checked against the model's `output`.
 
 ### 5. Response & Return
 
@@ -137,6 +98,101 @@ When a slot is available:
 3.  **Forwarding**: The HTTP Proxy waits for the result (resolving the `ObjectRef` if necessary) and writes the HTTP response body.
 4.  **Client**: The client receives the `200 OK`.
 
+## Pipeline Run Path
+
+A pipeline run enters through the control plane, not through a model's route. There are two ways in:
+
+- **Synchronous run** (`POST /v1/pipelines/{id}/run`): the control plane dispatches it at once and answers with the result. Nothing is stored or retried, and a disconnect cancels it.
+- **Scheduled run** (`POST /v1/pipelines/{id}/schedule`): the control plane stores it as an execution in PostgreSQL, and the scheduler runs it in attempts. An [EMPAIA job](empaia.md) is a scheduled run that arrives on another route.
+
+```mermaid
+flowchart TD
+    C["External Client<br/>POST /v1/pipelines/{id}/run or /schedule"]
+    subgraph cp["Control Plane (outside Ray)"]
+        A["Admission<br/>(resolve pipeline, check<br/>inputs and deadline)"]
+        PG[("PostgreSQL<br/>(executions, leases)")]
+        SW["Scheduler Worker<br/>(attempts, retries)"]
+    end
+    subgraph serve["Ray Serve (Worker Nodes)"]
+        R1["Pipeline Runner Replica<br/>(rebuild pipeline, open<br/>inputs, cut tiles)"]
+        MR["Model Replicas<br/>(model-call path above)"]
+        R2["Pipeline Runner Replica<br/>(gather, write output)"]
+    end
+    OUT["Control Plane<br/>synchronous: 200 with the result<br/>scheduled: store result, provider delivers the output"]
+    C --> A
+    A -->|store| PG
+    PG -->|claim| SW
+    A -->|"synchronous<br/>GET /pipelines/ready, POST /pipelines/"| R1
+    SW -->|"GET /pipelines/ready, POST /pipelines/"| R1
+    R1 -->|"describe(), then infer(tile) per tile"| MR
+    MR -->|scores, embeddings| R2
+    R2 -->|result| OUT
+```
+
+### 1. Admission (Control Plane)
+
+**Component**: Control plane.
+
+1.  **Check**: Unknown inputs, missing required inputs and a deadline in the past are refused with `422`.
+2.  **Store** (scheduled run only): The execution is stored as `queued` with the resolved document and a deadline. Idempotency keys, timeouts and path rules are in the [HTTP API](../guides/http-api.md#step-2-schedule-a-run).
+
+Every attempt sends the stored document, whatever the catalog holds by then.
+
+### 2. Attempts (Scheduler Worker)
+
+**Component**: Scheduler worker, one per control-plane replica.
+
+An execution moves through these statuses:
+
+```mermaid
+stateDiagram-v2
+    queued --> running: claim
+    running --> succeeded: output delivered
+    running --> queued: requeue/retry
+    running --> failed: final failure, attempts used up
+    queued --> failed: deadline passed
+    running --> failed: deadline passed
+    queued --> cancelled: cancel
+    running --> cancelled: cancel
+```
+
+A run past its deadline fails with `execution_deadline_exceeded`.
+
+### 3. Pipeline Run (Pipeline Runner)
+
+**Component**: `pipeline-runner` Serve application.
+
+1.  **Ask each model what it runs**: The runner calls `describe()` on every model and waits up to `model_wait_seconds` for an answer. No answer in time sends the run back as `429` `model_not_ready`. A digest or weights revision other than the document's is the retryable `model_contract_mismatch`.
+2.  **Open the inputs**: The provider turns each input into a local file.
+3.  **Run the stages**: A split cuts one item into tiles, the tiles flow through the stage's transforms and model, and a gather collects the results for the next stage. A bounded number of tiles is in flight ([Tiles in Flight per Run](queues-and-backpressure.md#5-tiles-in-flight-per-run-max_concurrent_tasks)).
+
+### 4. Model Calls
+
+**Component**: Model replicas, through the runner's `DeploymentHandle`.
+
+Each tile is one `infer()` call and follows the model-call path above, from [step 2](#2-queueing-backpressure-deployment-handle) on. The runner's handle is the caller-side queue.
+
+- A failed call is tried three times. Then the run fails with the retryable `model_failed`.
+- An output that breaks the model's declared shape, type or range fails the run with `invalid_model_output`, without a retry.
+
+### 5. Output & Delivery
+
+**Component**: Pipeline runner, then the control plane's provider.
+
+1.  **Write**: The runner writes the final item atomically. A failed run leaves the destination as it was.
+2.  **Deliver** (scheduled run only): The result is stored, then the provider delivers it: shared storage moves the file to `output_path`; EMPAIA publishes it to the App Service. A failed delivery is retried without running the pipeline again.
+
+Delivery is at least once: the pipeline may run again from the first tile, but the execution ends with one result at one path.
+
+### What a Deploy or a Lost Replica Does to a Run
+
+- **A model replica**: calls in flight are repeated. If they keep failing, a synchronous run gets `503` `model_failed`; a scheduled attempt fails and is retried.
+- **The runner replica**: a synchronous run gets `503` `pipeline_runner_unavailable`; call again. A scheduled attempt fails as `run_outcome_unknown` and is retried from the first tile.
+- **The control-plane replica holding the request**: a synchronous run is abandoned; call again. A scheduled run's claim expires and another replica starts a new attempt.
+- **The whole Ray cluster, as in an upgrade**: synchronous runs fail as above. Scheduled attempts in flight are retried, and waiting for new replicas costs no attempt.
+
+A catalog change that alters a model's digest fails executions admitted before it with `model_contract_mismatch`. Let the queue drain first, see the [Deployment Guide](../guides/deployment-guide.md#step-6-update-safely).
+
 ## Where queues are handled (and where requests get rejected)
 
 Ray Serve has multiple queue-like stages. They serve different purposes and are controlled by different knobs.
@@ -148,7 +204,7 @@ For deep-dive explanation and tuning advice, see **[Queues and Backpressure](que
 When an HTTP request hits Ray Serve, the proxy forwards it through a `DeploymentHandle`.
 That handle maintains a **caller-side queue** of requests waiting to be assigned to a replica.
 
-This is where `max_queued_requests` applies.
+This is where `max_queued_requests` applies (`serving.max_queued_requests` for a model).
 
 - If replicas are busy (because of per-replica concurrency limits), the request waits here.
 - If the queue grows beyond `max_queued_requests`, the request is rejected (client-visible backpressure).
@@ -161,20 +217,22 @@ This stage is not intended to be a long-term queue - it is primarily where the s
 
 ### 3. Replica concurrency slots (“ongoing requests”)
 
-Each replica enforces a cap on concurrent in-flight work via `max_ongoing_requests`.
+Each replica enforces a cap on concurrent in-flight work via `max_ongoing_requests` (`serving.max_ongoing_requests` for a model).
 
 - If a replica already has `max_ongoing_requests` in progress, new work should not be scheduled onto it.
 - “Ongoing” includes requests that are actively executing _or_ are awaiting completion (e.g., waiting for I/O or for a batch to flush).
 
-### 4. Replica-local batching buffer (optional)
+### 4. Replica-local batching buffer
 
-If you use `@serve.batch`, requests assigned to the replica can enter a **batching buffer** inside the replica.
+Every model host batches: requests assigned to the replica enter a **batching buffer** inside the replica.
 
 This buffer is flushed when either:
 
-- it reaches `max_batch_size`, or
-- `batch_wait_timeout_s` elapses since the first buffered request
+- it reaches `batching.max_size`, or
+- `batching.wait_s` elapses since the first buffered request
 
 This buffer is not controlled by `max_queued_requests` (that limit is caller-side).
+
+A pipeline run also waits in the scheduler queue, the pipeline runner's queue and its own tile limit; see [Queues and backpressure](queues-and-backpressure.md#simplified-queue-model).
 
 **[Queues and backpressure](queues-and-backpressure.md)** explains specifically how `max_ongoing_requests` and `max_queued_requests` interact.

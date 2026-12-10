@@ -47,7 +47,7 @@ def generated(repo: Path) -> dict[Path, str]:
         **schema_files(registry, CATALOG),
         **linked_files(repo, CATALOG, ENVIRONMENTS),
         REFERENCE / "components.md": components_page(registry, catalog),
-        REFERENCE / "models.md": models_page(catalog, repo / ENVIRONMENTS),
+        REFERENCE / "models.md": models_page(catalog),
         REFERENCE / "pipelines.md": pipelines_page(catalog),
         REFERENCE / "formats.md": formats_page(registry),
     }
