@@ -68,16 +68,6 @@ uv run mkdocs serve
 uv run mkdocs build --strict
 ```
 
-## Live Tests
-
-Tests marked `live` compare a deployed service with reference outputs and skip unless selected:
-
-```bash
-uv run pytest -m live
-```
-
-They need reference outputs recorded from your own deployment with `tests/live/generate_references.py`. They read run outputs from the cluster, so set `MODEL_SERVICE_LIVE_NAMESPACE` to your namespace. The header of `tests/live/test_golden.py` lists the other environment variables that point them at a deployment and at the references.
-
 ## Related Guides
 
 - [Adding New Models](adding-models.md)
