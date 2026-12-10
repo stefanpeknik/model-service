@@ -466,3 +466,14 @@ def test_the_proxy_comes_from_values() -> None:
     assert {"name": "HTTPS_PROXY", "value": "http://p:1"} in proxy_env(
         render(TEST_VALUES, proxy={"head": {"HTTPS_PROXY": "http://p:1"}})
     )
+
+
+def test_postgres_may_take_its_own_storage_class() -> None:
+    def data_class(objects: dict[tuple[str, str], Any]) -> str:
+        claim = objects[("PersistentVolumeClaim", "model-service-postgres-data")]
+        return claim["spec"]["storageClassName"]
+
+    assert data_class(render(TEST_VALUES)) == "nfs-csi"
+    assert data_class(render(TEST_VALUES, postgres={"storageClassName": "rbd"})) == (
+        "rbd"
+    )

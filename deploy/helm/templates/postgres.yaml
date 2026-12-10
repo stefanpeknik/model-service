@@ -9,7 +9,7 @@ metadata:
     helm.sh/resource-policy: keep
 spec:
   accessModes: [ReadWriteOnce]
-  storageClassName: {{ required "storage.storageClassName is required" .Values.storage.storageClassName | quote }}
+  storageClassName: {{ required "storage.storageClassName is required" (.Values.postgres.storageClassName | default .Values.storage.storageClassName) | quote }}
   resources:
     requests:
       storage: {{ .Values.postgres.size }}
