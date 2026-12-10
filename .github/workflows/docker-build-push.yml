@@ -8,8 +8,6 @@ on:
         required: true
         type: choice
         options:
-          - cpu
-          - gpu
           - control-plane
           - ray-cpu
           - ray-gpu
@@ -49,19 +47,12 @@ jobs:
       - name: Determine image name and exact tag
         id: set_tag
         run: |
-          # The control plane and Ray images have repositories of their own.
           case "${{ inputs.image }}" in
             control-plane) echo "repository=cerit.io/rationai/model-service-control-plane" >> $GITHUB_OUTPUT ;;
             ray-cpu) echo "repository=cerit.io/rationai/model-service-ray-cpu" >> $GITHUB_OUTPUT ;;
             ray-gpu) echo "repository=cerit.io/rationai/model-service-ray" >> $GITHUB_OUTPUT ;;
-            *) echo "repository=cerit.io/rationai/model-service" >> $GITHUB_OUTPUT ;;
           esac
-          # Automatically append '-gpu' suffix for GPU images if not already present
-          if [ "${{ inputs.image }}" = "gpu" ] && [[ "${{ inputs.tag }}" != *"-gpu" ]]; then
-            echo "image_tag=${{ inputs.tag }}-gpu" >> $GITHUB_OUTPUT
-          else
-            echo "image_tag=${{ inputs.tag }}" >> $GITHUB_OUTPUT
-          fi
+          echo "image_tag=${{ inputs.tag }}" >> $GITHUB_OUTPUT
 
       - name: Build and push image
         uses: docker/build-push-action@v7
