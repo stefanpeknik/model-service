@@ -148,9 +148,9 @@ template:
 - A group that runs models mounts `<release>-trt-cache` at `/mnt/cache` and `<release>-hf-cache` at `/mnt/huggingface_cache`, and takes `HF_TOKEN` from the Secret `<release>-huggingface` and the MLflow credentials from `<release>-mlflow` where its loaders need them.
 - A GPU group runs `rayGpuImage`, requests the GPU in `rayStartParams` (`num-gpus`) and in its resources, and does not advertise the CPU marker resource.
 
-Some example worker files `required` `secrets.mlflow.*` and set a site proxy, inline or through a helper. If you copy one, remove both unless your cluster needs them.
+Some example worker files `required` `secrets.mlflow.*`. If you copy one, remove that unless your cluster needs it.
 
-The Ray head is not a worker file. Its `HTTPS_PROXY` is set to a site proxy in `templates/rayservice.yaml`: change or delete it there for your network.
+An outbound proxy is set in values, as environment variables by name: `proxy.head` for the Ray head, `proxy.workers` for worker files that include `model-service.proxyEnv`. Both are empty by default.
 
 Pods run with fixed identities by default: Ray pods as UID 1000 (`templates/rayservice.yaml` and the worker files), the control plane as UID and GID 10001 with `fsGroup` 1000 (`templates/control-plane-deployment.yaml`; with `empaia.pixelmapDirectWrite` it runs as UID 1000 with supplemental group 1000 and no `fsGroup`), PostgreSQL as UID 70 (`templates/postgres.yaml`). The shared volume must let UID or group 1000 write, and the EMPAIA slide volume must let it read. Change them in those files.
 
