@@ -40,6 +40,7 @@ are stale.
 
 | Read | For |
 | --- | --- |
+| [PostgreSQL on block storage, 2026-12-10](operations/postgres-block-storage-2026-12-10.md) | Revisions 59 and 60: the database claim moved from `nfs-csi` to `csi-ceph-rbd-du` by dump and restore |
 | [Pre-merge validation, 2026-12-03](operations/pre-merge-validation-2026-12-03.md) | Revisions 34 to 37: synchronous `/run` answers, scheduled runs per model, golden references and timings before the merge |
 | [Final round, 2026-12-04](operations/final-round-2026-12-04.md) | Revisions 39 to 41: live checks after the last review round, the fresh-database migration fix, the shared-storage provider |
 | [EMPAIA registration checks, 2026-12-04](operations/empaia-registration-checks-2026-12-04.md) | Re-registering updates the app in place; a version bump is a new app; the marketplace rejects undeclared configuration keys |

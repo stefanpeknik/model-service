@@ -473,7 +473,5 @@ def test_postgres_may_take_its_own_storage_class() -> None:
         claim = objects[("PersistentVolumeClaim", "model-service-postgres-data")]
         return claim["spec"]["storageClassName"]
 
-    assert data_class(render(TEST_VALUES)) == "nfs-csi"
-    assert data_class(render(TEST_VALUES, postgres={"storageClassName": "rbd"})) == (
-        "rbd"
-    )
+    assert data_class(sensitive()) == "nfs-csi"
+    assert data_class(sensitive(postgres={"storageClassName": "rbd"})) == "rbd"
