@@ -30,7 +30,7 @@ extension, for one) completes keys and underlines mistakes as you type.
 
 ```yaml
 # yaml-language-server: $schema=../.schemas/models.schema.json
-loader: {use: mlflow, uri: "mlflow-artifacts:/65/<run>/artifacts/model.onnx"}
+loader: {use: mlflow, uri: "mlflow-artifacts:/<experiment>/<run>/artifacts/model.onnx"}
 runtime: {use: onnx, tensorrt: true, workspace_gib: 8, optimization_level: 3, threads: 4}
 input: {type: image, shape: [3, 512, 512], mpp: 0.468}
 output: {type: scores, shape: [1, 1, 1], range: [0, 1]}

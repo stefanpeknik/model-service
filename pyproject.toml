@@ -119,6 +119,3 @@ packages = ["src/components", "src/model_service"]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
 addopts = ["--strict-markers"]
-markers = [
-    "live: calls the deployed cluster; runs only when selected with `-m live`",
-]

@@ -118,7 +118,7 @@ deploy/helm/              the chart (`model-service`); reads catalog/ through a 
   environments/<env>/     one cluster: values.yaml, models/ patches, workers/, secrets.yaml (untracked)
 deploy/images/            the Dockerfiles
 docs/                     guides, generated reference, architecture, dated operations records
-tests/                    unit, catalog, chart and PostgreSQL tests; tests/live/ for the cluster
+tests/                    unit, catalog, chart and PostgreSQL tests
 tools/                    generate.py writes the JSON schemas and reference pages
 ```
 
@@ -135,8 +135,7 @@ PYTHONPATH=src uv run tools/generate.py   # after changing components, formats o
 
 Each process has its extra: `control-plane`, `pipeline-runner` and `models`,
 with `cpu` or `gpu` for the runtimes. The scheduler's tests run its repository
-over in-memory storage; nothing tests the PostgreSQL storage itself. Tests marked
-`live` call the deployed cluster and run only with `uv run pytest -m live`.
+over in-memory storage; nothing tests the PostgreSQL storage itself.
 
 ## License
 

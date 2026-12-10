@@ -23,7 +23,7 @@ writing Python or rebuilding an image.
 | Pipelines | One generic runner for every whole-slide job, written as a list of split, map and gather steps through which one value flows (items placed on a slide, narrowed by mask transforms) and an `outputs` block: heatmaps (stitched score maps), tile embeddings (HDF5) and per-region shares today, in versioned data formats | `src/model_service/pipeline_runner/`, `src/model_service/formats/` |
 | EMPAIA provider | Self-registration of each pipeline offered through EMPAIA as an EMPAIA app, JES job execution in STANDALONE and PREPROCESSING modes, publication of primitives and pixelmaps through the EMPAIA SDK | `providers/empaia/`, [EMPAIA integration](architecture/empaia.md) |
 | Newcomer tooling | Three guides, reference docs and JSON Schemas generated from the code, a catalog test | `docs/guides/`, `docs/reference/`, `tools/generate.py` |
-| Tests | About 1,000 unit, catalog, chart and PostgreSQL tests, plus live checks against golden references recorded on the cluster | `tests/` |
+| Tests | About 1,000 unit, catalog, chart and PostgreSQL tests; live checks on the cluster are recorded in `docs/operations/` | `tests/` |
 
 ## Preserved
 
