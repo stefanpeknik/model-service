@@ -15,7 +15,7 @@ from fastapi.responses import JSONResponse
 from components import InvalidInvocation
 from model_service.contracts.failures import RunFailure, failure_status
 from model_service.contracts.pipeline_http import ErrorCode
-from model_service.pipeline_runner.replica import ModelNotReady
+from model_service.pipeline_runner.models import ModelNotReady
 
 
 if TYPE_CHECKING:

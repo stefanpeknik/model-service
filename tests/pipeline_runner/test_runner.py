@@ -21,6 +21,7 @@ from components.value_types import scores as score_grid
 from components.value_types import table as embedding_table
 from model_service.contracts.failures import RunFailure
 from model_service.pipeline_runner import Concurrency, run_pipeline
+from model_service.pipeline_runner.models import ModelNotReady
 from tests.components.helpers import FakeHandle, corner, fake_slide, positional_slide
 from tests.support.pipeline_catalog import model_file, resolve, run
 
@@ -344,6 +345,23 @@ def test_a_model_call_that_fails_once_is_retried_and_the_run_succeeds(
 
     assert grid.scored.all()
     assert model.calls == KEYS + 1
+
+
+def test_a_model_at_capacity_hands_the_run_back_without_retrying(
+    tmp_path: Path, slide: Path, out: Path
+) -> None:
+    class Full(FakeHandle):
+        async def infer(self, value: np.ndarray) -> np.ndarray:
+            self.calls += 1
+            raise ModelNotReady("m1", "is at capacity")
+
+    model = Full()
+
+    with pytest.raises(ModelNotReady):
+        run(heatmap(tmp_path), {"slide": slide}, out / "heatmap.npz", {"m1": model})
+
+    assert model.calls < KEYS
+    assert list(out.iterdir()) == []
 
 
 def test_an_unexpected_error_fails_the_run_as_internal_and_not_retryable(

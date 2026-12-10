@@ -33,7 +33,8 @@ from model_service.contracts.invocation import (
 )
 from model_service.contracts.pipeline_http import PipelineRunRequest
 from model_service.contracts.result import ModelRun, RunResult, SharedArtifact
-from model_service.pipeline_runner.replica import ModelNotReady, PipelineReplica
+from model_service.pipeline_runner.models import ModelNotReady
+from model_service.pipeline_runner.replica import PipelineReplica
 from model_service.pipeline_runner.settings import ReplicaSettings
 from model_service.providers.shared_storage.access import SharedStorageAccessFactory
 from model_service.providers.shared_storage.runner import input_access

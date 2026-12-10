@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from components import InvalidInvocation
 from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.pipeline_runner.engine import Concurrency, ignore_progress, run_plan
+from model_service.pipeline_runner.models import ModelNotReady
 from model_service.pipeline_runner.plan import compile_plan
 
 
@@ -61,6 +62,7 @@ async def run_pipeline(
         RunFailure: `model_failed`, `invalid_model_output`, or
             `run_internal_error` (not retryable) for anything else that went
             wrong.
+        ModelNotReady: A model's queue was full; the job goes back to the queue.
         ValueError: If a model step has no handle.
     """
     _check_inputs(pipeline, inputs)
@@ -73,7 +75,7 @@ async def run_pipeline(
             concurrency=concurrency,
             report_progress=report_progress,
         )
-    except (InvalidInvocation, RunFailure):
+    except (InvalidInvocation, RunFailure, ModelNotReady):
         raise
     except Exception as error:
         logger.exception("pipeline %s failed unexpectedly", pipeline.id)

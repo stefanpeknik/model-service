@@ -7,6 +7,7 @@ application, called through `infer` and `describe`.
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import numpy as np
@@ -16,7 +17,7 @@ from model_service.model_host.guards import ModelOutputError, check_output
 
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Iterator
 
     from model_service.catalog.models import Model
 
@@ -24,6 +25,24 @@ logger = logging.getLogger(__name__)
 
 ATTEMPTS = 3
 """Calls per tile before a failing model fails the run."""
+
+
+class ModelNotReady(RuntimeError):
+    """A model can't take the run now; the job goes back to the queue at no cost.
+
+    Before any work, no replica answered in time; during the run, the model's
+    queue was full (Ray Serve's backpressure).
+    """
+
+    def __init__(self, model_id: str, reason: str = "has no replica ready yet") -> None:
+        """Name the model and why it can't take the run.
+
+        Args:
+            model_id: The model.
+            reason: Why, after the model's name.
+        """
+        super().__init__(f"model {model_id!r} {reason}")
+        self.model_id = model_id
 
 
 class ModelHandle(Protocol):
@@ -66,6 +85,7 @@ class RayModel:
         """
         from ray import serve
 
+        self._model_id = model_id
         self._handle = serve.get_app_handle(model_id)
 
     async def infer(self, value: np.ndarray) -> np.ndarray:
@@ -76,16 +96,34 @@ class RayModel:
 
         Returns:
             The tile's output.
+
+        Raises:
+            ModelNotReady: The model's queue is full.
         """
-        return cast("np.ndarray", await self._handle.infer.remote(value))
+        with self._busy_is_not_ready():
+            return cast("np.ndarray", await self._handle.infer.remote(value))
 
     async def describe(self) -> dict[str, Any]:
         """Ask the model what it runs.
 
         Returns:
             Its `describe()` reply.
+
+        Raises:
+            ModelNotReady: The model's queue is full.
         """
-        return cast("dict[str, Any]", await self._handle.describe.remote())
+        with self._busy_is_not_ready():
+            return cast("dict[str, Any]", await self._handle.describe.remote())
+
+    @contextmanager
+    def _busy_is_not_ready(self) -> Iterator[None]:
+        """Turn Ray Serve's backpressure into `ModelNotReady`."""
+        from ray.serve.exceptions import BackPressureError
+
+        try:
+            yield
+        except BackPressureError as error:
+            raise ModelNotReady(self._model_id, "is at capacity") from error
 
 
 def model_call(
@@ -109,6 +147,7 @@ def model_call(
         RunFailure: From the returned function: `model_failed` (retryable)
             when every attempt at a call fails, `invalid_model_output` (not retryable) when an
             output breaks the model's `output:` declaration.
+        ModelNotReady: From the returned function, when the model's queue is full.
     """
 
     def invalid() -> RunFailure:
@@ -134,12 +173,13 @@ def model_call(
 
         Raises:
             ModelOutputError: At once, since a retry would break it again.
+            ModelNotReady: At once; the job goes back to the queue.
             Exception: The last attempt's failure.
         """
         for attempt in range(1, ATTEMPTS):
             try:
                 return await handle.infer(value)
-            except ModelOutputError:
+            except (ModelOutputError, ModelNotReady):
                 raise
             except Exception:
                 logger.warning(
@@ -168,6 +208,8 @@ def model_call(
             output = await request(value)
         except ModelOutputError as error:
             raise invalid() from error
+        except ModelNotReady:
+            raise
         except Exception as error:
             raise RunFailure(
                 code=FailureCode.MODEL_FAILED,

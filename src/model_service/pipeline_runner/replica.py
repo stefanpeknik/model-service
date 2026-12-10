@@ -38,7 +38,7 @@ from model_service.contracts.input_access import close_resource
 from model_service.contracts.log_context import logging_execution
 from model_service.contracts.result import ModelRun, RunResult, SharedArtifact
 from model_service.pipeline_runner.engine import Concurrency
-from model_service.pipeline_runner.models import RayModel
+from model_service.pipeline_runner.models import ModelNotReady, RayModel
 from model_service.pipeline_runner.progress import reporting_progress
 from model_service.pipeline_runner.run import run_pipeline
 
@@ -63,19 +63,6 @@ logger = logging.getLogger(__name__)
 _MODEL_RUN: TypeAdapter[ModelRun] = TypeAdapter(ModelRun)
 # The `describe()` keys a run's result records, beside `id`.
 _DESCRIBED = ("digest", "weights_revision", "execution_providers")
-
-
-class ModelNotReady(RuntimeError):
-    """A model had no replica answering in time; nothing of the run has started."""
-
-    def __init__(self, model_id: str) -> None:
-        """Name the model that did not answer.
-
-        Args:
-            model_id: The model.
-        """
-        super().__init__(f"model {model_id!r} has no replica ready yet")
-        self.model_id = model_id
 
 
 class PipelineReplica:
@@ -236,6 +223,8 @@ class PipelineReplica:
                 ) from error
             logger.warning("model %s has no replica ready; requeueing", model_id)
             raise ModelNotReady(model_id) from error
+        except ModelNotReady:
+            raise
         except Exception as error:
             raise RunFailure(
                 code=FailureCode.MODEL_FAILED,
