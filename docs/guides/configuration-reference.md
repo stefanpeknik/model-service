@@ -167,7 +167,7 @@ Images: `rayImage` (required, head and CPU workers) and `rayGpuImage` (GPU worke
 - `controlPlane.sharedStorage.mountPath` (`/mnt/data`): Where the control plane mounts it. Must equal the workers' mount path and lie within `sharedStorageRoots`.
 - `controlPlane.rayServeOrigin` (`""`): Base URL of Ray Serve. Empty derives `http://<release>-serve-svc.<namespace>.svc.cluster.local:8000`.
 - `controlPlane.resources` (requests `100m` / `128Mi`, limits `1` / `512Mi`).
-- `postgres.image` (`docker.io/library/postgres:16-alpine`), `postgres.size` (`2Gi`), `postgres.resources` (requests `100m` / `256Mi`, limits `1` / `1Gi`): The scheduler's database.
+- `postgres.image` (`docker.io/library/postgres:16-alpine`), `postgres.size` (`2Gi`), `postgres.resources` (requests `100m` / `256Mi`, limits `1` / `1Gi`), `postgres.storageClassName` (empty: `storage.storageClassName`): The scheduler's database. Prefer a block-storage class for it; a bound claim's class can't change, so choose before the first install.
 
 Durations are seconds and may be fractional. A control plane with an invalid setting does not start.
 
