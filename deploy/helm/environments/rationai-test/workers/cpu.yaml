@@ -31,7 +31,7 @@ template:
             memory: 10Gi
         env:
           {{- include "model-service.rayEnv" . | nindent 10 }}
-          {{- include "peknik.proxyEnv" . | nindent 10 }}
+          {{- include "model-service.proxyEnv" .Values.proxy.workers | trim | nindent 10 }}
           # Models without a GPU run on CPU workers and fetch weights from MLflow.
           {{- $_ := required "secrets.mlflow.username is required: the CPU workers read model weights from the public MLflow with it" .Values.secrets.mlflow.username }}
           - name: MLFLOW_TRACKING_USERNAME

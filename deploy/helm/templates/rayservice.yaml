@@ -43,8 +43,7 @@ spec:
                   cpu: 1
                   memory: 4Gi
               env:
-                - name: HTTPS_PROXY
-                  value: http://proxy.ics.muni.cz:3128
+                {{- include "model-service.proxyEnv" .Values.proxy.head | trim | nindent 16 }}
                 # The head runs no tasks; numpy in its processes needs no BLAS pool.
                 - name: OPENBLAS_NUM_THREADS
                   value: "1"

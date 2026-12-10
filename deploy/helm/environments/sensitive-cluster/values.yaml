@@ -35,3 +35,9 @@ controlPlane:
   sharedStorage:
     existingClaim: projects-rw
     mountPath: /mnt/projects
+
+proxy:
+  head:
+    HTTPS_PROXY: http://proxy.ics.muni.cz:3128
+  workers:
+    HTTPS_PROXY: http://proxy.ics.muni.cz:3128

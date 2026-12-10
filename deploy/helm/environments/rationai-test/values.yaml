@@ -95,3 +95,11 @@ empaia:
     clientId: da06f769-aa96-49ce-a4ee-0cc28194db14
     existingSecret: mds-secret
     clientSecretKey: secret
+
+proxy:
+  head:
+    HTTPS_PROXY: http://proxy.ics.muni.cz:3128
+  workers:
+    HTTPS_PROXY: http://proxy.muni.cz:3128
+    HTTP_PROXY: http://proxy.muni.cz:3128
+    NO_PROXY: .svc.cluster.local,.svc,10.0.0.0/8,147.251.0.0/16,127.0.0.1

@@ -76,6 +76,13 @@ workers: []
 tmpDir:
   size: 32Gi
 
+# Outbound proxy for the Ray pods, as environment variables (HTTPS_PROXY,
+# HTTP_PROXY, NO_PROXY, ...): `head` for the Ray head, `workers` for the
+# worker files that include `model-service.proxyEnv`. Empty sets none.
+proxy:
+  head: {}
+  workers: {}
+
 # The Ray head's image (Dockerfile.ray-cpu), also run by CPU workers that take
 # it; GPU workers that take an image setting run `rayGpuImage`
 # (Dockerfile.ray-gpu). Both carry the same code.

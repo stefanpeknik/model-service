@@ -1,10 +1,12 @@
-{{- define "peknik.proxyEnv" -}}
-- name: HTTPS_PROXY
-  value: http://proxy.muni.cz:3128
-- name: HTTP_PROXY
-  value: http://proxy.muni.cz:3128
-- name: NO_PROXY
-  value: .svc.cluster.local,.svc,10.0.0.0/8,147.251.0.0/16,127.0.0.1
+{{/*
+Proxy environment variables from a map of name to value (proxy.head or
+proxy.workers), sorted by name; nothing for an empty map.
+*/}}
+{{- define "model-service.proxyEnv" -}}
+{{- range $name, $value := . }}
+- name: {{ $name }}
+  value: {{ $value | quote }}
+{{- end }}
 {{- end }}
 
 

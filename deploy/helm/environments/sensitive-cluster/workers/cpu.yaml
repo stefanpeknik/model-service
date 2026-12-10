@@ -25,8 +25,7 @@ template:
             memory: 16Gi
         env:
           {{- include "model-service.rayEnv" . | nindent 10 }}
-          - name: HTTPS_PROXY
-            value: http://proxy.ics.muni.cz:3128
+          {{- include "model-service.proxyEnv" .Values.proxy.workers | trim | nindent 10 }}
 {{- include "model-service.tmpDirEnv" . | nindent 10 }}
 {{- include "model-service.empaiaEnv" . | nindent 10 }}
         securityContext:

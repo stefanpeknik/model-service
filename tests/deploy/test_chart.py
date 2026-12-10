@@ -448,3 +448,21 @@ def test_the_control_plane_writes_pixelmaps_without_re_owning_the_claim() -> Non
     } in slides
     assert env["PIXELMAP_DIRECT_WRITE_ENABLED"] == "true"
     assert env["PIXELMAP_DIRECT_WRITE_DATA_PATH"] == "/mnt/empaia-pixelmaps"
+
+
+def test_the_proxy_comes_from_values() -> None:
+    def proxy_env(objects: dict[tuple[str, str], Any]) -> list[dict[str, str]]:
+        spec = objects[("RayService", "model-service")]["spec"]["rayClusterConfig"]
+        pods = [spec["headGroupSpec"], *spec["workerGroupSpecs"]]
+        return [
+            e
+            for pod in pods
+            for container in pod["template"]["spec"]["containers"]
+            for e in container.get("env", [])
+            if e["name"].endswith("_PROXY")
+        ]
+
+    assert proxy_env(render(TEST_VALUES, proxy={"head": {}, "workers": {}})) == []
+    assert {"name": "HTTPS_PROXY", "value": "http://p:1"} in proxy_env(
+        render(TEST_VALUES, proxy={"head": {"HTTPS_PROXY": "http://p:1"}})
+    )
