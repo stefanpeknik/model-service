@@ -1,8 +1,7 @@
 """`stitch`: averages per-tile score maps into one map placed over a slide level.
 
-Ratiopath's memory-mapped `MaskBuilder` averages overlapping scores, with the
-same arguments `score_grid` gave it, but from the split's `Grid`. The result
-is one item backed by a temporary file, which the runner releases once the
+Ratiopath's memory-mapped `MaskBuilder` averages overlapping scores, sized
+and strided from the split's `Grid`. The result is one item backed by a temporary file, which the runner releases once the
 next step has read it, or after writing it when `stitch` ends the pipeline.
 """
 
@@ -28,9 +27,12 @@ class Stitch(Gather):
 
     `steps: [tiles, <model>, stitch]`. The map covers the grid of tiles, so it
     reaches past the level's edge when the last tile does; a cell no tile
-    covered is NaN, so a cell scored 0 differs from one never scored. The result is placed over the level the tiles were cut from, with
-    the scale of its cells in `Placement.scale`. Tiles arrive in key order, so overlapping scores sum in the same
-    order on every run and the map is the same to the bit.
+    covered is NaN, so a cell scored 0 differs from one never scored.
+
+    The result is placed over the level the tiles were cut from, with the
+    scale of its cells in `Placement.scale`. Tiles arrive in key order, so
+    overlapping scores sum in the same order on every run and the map is the
+    same to the bit.
     """
 
     name = "stitch"

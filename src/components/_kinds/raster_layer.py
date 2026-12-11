@@ -42,7 +42,8 @@ class RasterLayer:
 
         The window is mapped into the raster with its origin and size scaled
         separately, the origin floored and the size truncated, the way the
-        original service cut a tissue mask for a tile. A window with no pixel in the raster does not pass.
+        original service cut a tissue mask for a tile. A window with no pixel
+        in the raster does not pass.
 
         Args:
             window: A tile, on the level it is read from.
