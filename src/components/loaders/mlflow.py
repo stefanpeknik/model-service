@@ -6,7 +6,7 @@ import hashlib
 from pathlib import Path
 from typing import Any, ClassVar
 
-from pydantic import Field, SerializerFunctionWrapHandler, model_serializer
+from pydantic import Field
 
 from components import Loader, Options
 
@@ -35,26 +35,6 @@ class MlflowOptions(Options):
             "with other bytes is refused and the pipeline runner checks it."
         ),
     )
-
-    @model_serializer(mode="wrap")
-    def _unpinned_keeps_its_digest(
-        self, handler: SerializerFunctionWrapHandler
-    ) -> dict[str, Any]:
-        """Leave out an unset `sha256`.
-
-        The model digest, and the TensorRT cache directory named after
-        it, then stay what they were before the option existed.
-
-        Args:
-            handler: Pydantic's default serializer.
-
-        Returns:
-            The options, `sha256` only when set.
-        """
-        data: dict[str, Any] = handler(self)
-        if data.get("sha256") is None:
-            data.pop("sha256", None)
-        return data
 
 
 class Mlflow(Loader):
