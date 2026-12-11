@@ -150,6 +150,12 @@ def test_a_value_that_fails_a_bound_option_names_the_parameter(root: Path) -> No
         pipeline(root, STRIDE).with_parameters({"stride": 2})
 
 
+@pytest.mark.parametrize("value", ["0.5", True], ids=["string", "bool"])
+def test_a_value_is_taken_as_sent_without_conversion(root: Path, value: object) -> None:
+    with pytest.raises(ValueError, match="invalid parameters of a1: stride; "):
+        pipeline(root, STRIDE).with_parameters({"stride": value})
+
+
 SOURCE_OF_NORMALISATION = """
     parameters:
       source: {default: imagenet}

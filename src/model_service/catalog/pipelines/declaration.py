@@ -5,6 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast
 
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import best_match
+
 from model_service.catalog.errors import CatalogInvalid
 from model_service.catalog.pipelines.parameters import InvalidParameters
 
@@ -99,8 +102,10 @@ class Pipeline:
     def with_parameters(self, values: Mapping[str, Any]) -> Pipeline:
         """The pipeline loaded again with a caller's parameter values.
 
-        The file goes through the whole load: each value is bound where its
-        parameter is bound and every check runs on it.
+        Each value must first fit its parameter's schema as sent, with no
+        conversion (`"0.5"` is not a number), so the recorded value is the one
+        that runs. Then the file goes through the whole load: each value is
+        bound where its parameter is bound and every check runs on it.
 
         Args:
             values: Parameter name to value.
@@ -119,6 +124,14 @@ class Pipeline:
                 f"unknown parameters of {self.id}: {', '.join(unknown)}; "
                 f"parameters: {', '.join(self.parameters) or 'none'}"
             )
+        for name, value in values.items():
+            error = best_match(
+                Draft202012Validator(self.parameters[name].schema).iter_errors(value)
+            )
+            if error is not None:
+                raise InvalidParameters(
+                    f"invalid parameters of {self.id}: {name}; {error.message}"
+                )
         try:
             return self.reload({**self.parameter_values(), **values})
         except CatalogInvalid as error:
