@@ -176,7 +176,7 @@ class PrimitiveTests(unittest.IsolatedAsyncioTestCase):
             value.write(path, 1)
             primitive = publisher({"type": "float"}, "value", default_registry())
             commit = await primitive.prepare(
-                gateway, EmpaiaOutput("score"), path, value.FORMAT.media_type
+                gateway, EmpaiaOutput("score", "slide"), path, value.FORMAT.media_type
             )
             assert gateway.posted == []
             await commit()
@@ -210,7 +210,10 @@ class PrimitiveTests(unittest.IsolatedAsyncioTestCase):
                     await publisher(
                         {"type": output_type}, "value", default_registry()
                     ).prepare(
-                        gateway, EmpaiaOutput("score"), path, value.FORMAT.media_type
+                        gateway,
+                        EmpaiaOutput("score", "slide"),
+                        path,
+                        value.FORMAT.media_type,
                     )
                 assert not raised.exception.retryable
                 assert gateway.posted == []

@@ -45,11 +45,11 @@ class EmpaiaOutput:
     Attributes:
         name: The EAD io key, the pipeline output's name.
         slide: The io key of the app's `wsi` input, which the output
-            references; None if the app has none.
+            references; every app has one.
     """
 
     name: str
-    slide: str | None = None
+    slide: str
 
 
 class Publisher(Component):

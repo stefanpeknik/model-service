@@ -72,10 +72,12 @@ class EmpaiaInputState(EmpaiaJob):
     """The non-secret job state input access reads, as admitted.
 
     Attributes:
+        slide: The app's slide input, which other inputs reference.
         inputs: Each file input's EAD type and converter options, by input
             name.
     """
 
+    slide: Annotated[str, Field(min_length=1)]
     inputs: dict[str, ComponentUse]
 
 

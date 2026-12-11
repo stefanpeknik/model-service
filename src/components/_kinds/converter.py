@@ -23,11 +23,11 @@ class EmpaiaInput:
     Attributes:
         name: The EAD io key, the pipeline's input name.
         slide: The io key of the app's `wsi` input, which other entries
-            reference; None if the app has none.
+            reference; every app has one.
     """
 
     name: str
-    slide: str | None = None
+    slide: str
 
 
 class InputConverter(Component):

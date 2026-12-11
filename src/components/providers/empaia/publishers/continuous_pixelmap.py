@@ -125,7 +125,7 @@ class ContinuousPixelmap(Publisher):
             )
         from rationai.empaia.utils.scalar_output import ScalarImageOutput
 
-        slide = await gateway.slide_info(item.slide or "slide")
+        slide = await gateway.slide_info(item.slide)
         levels = tuple(
             SlideLevel(index=index, width=level.extent.x, height=level.extent.y)
             for index, level in enumerate(slide.levels)

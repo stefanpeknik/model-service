@@ -204,7 +204,6 @@ class EmpaiaInputAccessFactory(InputAccessFactory):
         )
         paths: dict[str, Path] = {}
         uses = state.inputs
-        slide = next((n for n, u in uses.items() if u.get("type") == "wsi"), None)
         try:
             make_shared_directory(root)
             for name, value in invocation.inputs.items():
@@ -221,7 +220,7 @@ class EmpaiaInputAccessFactory(InputAccessFactory):
                 directory = root / "inputs" / name
                 make_shared_directory(directory)
                 path = await found.materialize(
-                    gateway, EmpaiaInput(value.name, slide), directory
+                    gateway, EmpaiaInput(value.name, state.slide), directory
                 )
                 if not path.is_relative_to(directory) or not path.is_file():
                     raise InvalidInvocation(

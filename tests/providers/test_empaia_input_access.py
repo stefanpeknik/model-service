@@ -39,10 +39,11 @@ from tests.support.pipeline_catalog import REGISTRY, model_file, write
 
 # A slide on the slide volume, which direct access names.
 SLIDE = fake_slide(Path(mkdtemp()) / "slide.tiff")
-# The job's public state, with the slide's EAD type admission recorded.
+# The job's public state, with the slide and its EAD type admission recorded.
 PUBLIC: dict[str, JsonValue] = {
     "api_url": "https://empaia.invalid",
     "job_id": "job",
+    "slide": "slide",
     "inputs": {"slide": {"type": "wsi"}},
 }
 PROTECTED: dict[str, JsonValue] = {

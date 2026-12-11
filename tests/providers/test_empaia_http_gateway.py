@@ -125,7 +125,7 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
                 self.assertRaises(EmpaiaGatewayError) as raised,
             ):
                 await Wsi(Wsi.Options()).materialize(
-                    gateway, EmpaiaInput("slide"), Path(directory)
+                    gateway, EmpaiaInput("slide", "slide"), Path(directory)
                 )
         finally:
             await gateway.close()
@@ -298,7 +298,7 @@ class HttpEmpaiaGatewayTests(unittest.IsolatedAsyncioTestCase):
 
             configuration = await gateway.get_configuration()
             destination = await Wsi(Wsi.Options()).materialize(
-                gateway, EmpaiaInput("slide"), workspace
+                gateway, EmpaiaInput("slide", "slide"), workspace
             )
 
             self.assertEqual(configuration, {"stride": 0.5, "tiles": 8})

@@ -233,6 +233,7 @@ class EmpaiaProviderAdapter(ProviderAdapter):
                 state=EmpaiaInputState(
                     api_url=context.api_url,
                     job_id=context.job_id,
+                    slide=admitted.publications.slide,
                     inputs=admitted.inputs,
                 ).model_dump(mode="json"),
             ),
