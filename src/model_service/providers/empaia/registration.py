@@ -23,7 +23,6 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 import httpx
-import jwt
 
 from model_service.providers.empaia.credentials import authorized_client
 from model_service.providers.empaia.ead.apps import NAMESPACE_PREFIX
@@ -192,8 +191,8 @@ async def register_until_done(
 ) -> None:
     """Keep trying until every app and its triggers are registered; failures are logged, not raised.
 
-    HTTP, token, `KeyError` and `ValueError` failures are retried; anything else
-    propagates.
+    Any failure is logged and retried, so registration never ends unseen in
+    the background.
 
     Args:
         marketplace: The marketplace to register in.
@@ -211,7 +210,7 @@ async def register_until_done(
             # Last, so owned triggers have left a retired app before it goes.
             await marketplace.retire_absent(apps)
             return
-        except (httpx.HTTPError, jwt.InvalidTokenError, KeyError, ValueError) as error:
+        except Exception as error:
             failures += 1
             logger.log(
                 logging.ERROR if failures >= ERROR_AFTER else logging.WARNING,

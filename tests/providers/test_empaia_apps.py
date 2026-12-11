@@ -310,9 +310,10 @@ class RegistrationTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_registration_is_retried_until_the_marketplace_answers(self) -> None:
-        # The app: the portal app, then its viewer configuration, then the
-        # marketplace's apps, none to retire.
-        answers = [
+        # An unexpected error, outages, then the app: the portal app, its
+        # viewer configuration, then the marketplace's apps, none to retire.
+        answers: list[httpx.Response | Exception] = [
+            RuntimeError("unexpected"),
             httpx.Response(503),
             httpx.Response(401),
             httpx.Response(401),
@@ -321,12 +322,18 @@ class RegistrationTests(unittest.IsolatedAsyncioTestCase):
             httpx.Response(200, json={"items": []}),
         ]
 
+        def answer(_request: httpx.Request) -> httpx.Response:
+            next_answer = answers.pop(0)
+            if isinstance(next_answer, Exception):
+                raise next_answer
+            return next_answer
+
         marketplace = Marketplace(
             "https://marketplace.example",
             "org-1",
             "model-service",
             NoCredentials(),
-            transport=httpx.MockTransport(lambda _request: answers.pop(0)),
+            transport=httpx.MockTransport(answer),
         )
         apps = [prostate_app()]
 
