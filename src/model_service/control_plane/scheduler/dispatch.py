@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 import httpx
 from pydantic import TypeAdapter, ValidationError
 
-from model_service.contracts.failures import FailureCode
-from model_service.contracts.pipeline_http import PIPELINE_RUN_REQUEST, ErrorResponse
+from model_service.contracts.failures import ErrorResponse, FailureCode
+from model_service.contracts.pipeline_http import PIPELINE_RUN_REQUEST
 from model_service.contracts.result import RESULT
 from model_service.control_plane.scheduler.protocols import (
     ConfirmedRejectionError,

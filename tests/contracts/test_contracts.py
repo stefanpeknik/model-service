@@ -114,7 +114,6 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(ApiErrorCode.RUNNER_UNAVAILABLE, "pipeline_runner_unavailable")
         self.assertEqual(ExecutionErrorCode.RUN_OUTCOME_UNKNOWN, "run_outcome_unknown")
         self.assertEqual(RunnerErrorCode.INVALID_INVOCATION, "invalid_run_request")
-        self.assertEqual(RunnerErrorCode.UNAVAILABLE, "pipeline_runner_unavailable")
         self.assertEqual(
             score_grid.FORMAT.media_type,
             "application/vnd.rationai.score-grid+npz; version=2",

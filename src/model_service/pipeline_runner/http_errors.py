@@ -1,20 +1,21 @@
 """Answer a run request and map exceptions to the runner's HTTP error envelope.
 
-The format is in contracts/pipeline_http.py; the control plane's is
-model_service/http/errors.py.
+The envelope is contracts/failures.py's, built by model_service/http/errors.py;
+the runner's own codes are in contracts/pipeline_http.py.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from fastapi import HTTPException, Request, status
+from fastapi import Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from components import InvalidInvocation
 from model_service.contracts.failures import RunFailure, failure_status
 from model_service.contracts.pipeline_http import ErrorCode
+from model_service.http.errors import http_error
 from model_service.pipeline_runner.models import ModelNotReady
 
 
@@ -22,26 +23,6 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable
 
     from model_service.contracts.result import RunResult
-
-
-def error(
-    status_code: int, code: str, message: str, *, retryable: bool
-) -> HTTPException:
-    """Build the internal error envelope as an HTTP exception.
-
-    Args:
-        status_code: HTTP status to answer with.
-        code: Stable error code.
-        message: Message safe to show callers.
-        retryable: Whether a retry may succeed.
-
-    Returns:
-        The exception for FastAPI to answer with.
-    """
-    return HTTPException(
-        status_code=status_code,
-        detail={"code": code, "message": message, "retryable": retryable},
-    )
 
 
 async def answer_http(run: Awaitable[RunResult]) -> RunResult:
@@ -62,21 +43,21 @@ async def answer_http(run: Awaitable[RunResult]) -> RunResult:
     try:
         return await run
     except InvalidInvocation as exc:
-        raise error(
+        raise http_error(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             ErrorCode.INVALID_INVOCATION,
             str(exc),
             retryable=False,
         ) from exc
     except ModelNotReady as exc:
-        raise error(
+        raise http_error(
             status.HTTP_429_TOO_MANY_REQUESTS,
             ErrorCode.MODEL_NOT_READY,
             str(exc),
             retryable=True,
         ) from exc
     except RunFailure as exc:
-        raise error(
+        raise http_error(
             failure_status(exc.code, exc.retryable),
             exc.code,
             exc.safe_message,

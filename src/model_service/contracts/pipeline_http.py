@@ -1,12 +1,11 @@
-"""The pipeline runner's HTTP format: the run request and the error envelope, used by both ends."""
+"""The pipeline runner's HTTP format: the run request and its error codes, used by both ends."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Annotated
 
-from pydantic import Field, StrictBool, TypeAdapter
+from pydantic import TypeAdapter
 
 from model_service.contracts.invocation import ExecutionContext, Invocation
 from model_service.contracts.json_values import JsonObject
@@ -35,31 +34,4 @@ class ErrorCode(StrEnum):
     """Error codes the pipeline runner answers with over HTTP."""
 
     INVALID_INVOCATION = "invalid_run_request"
-    UNAVAILABLE = "pipeline_runner_unavailable"
     MODEL_NOT_READY = "model_not_ready"
-
-
-@dataclass(frozen=True, slots=True)
-class ErrorDetail:
-    """A pipeline runner's error.
-
-    Attributes:
-        code: Machine-readable error code.
-        message: Message safe to show callers.
-        retryable: Whether the same invocation may succeed later.
-    """
-
-    code: Annotated[str, Field(strict=True, min_length=1)]
-    message: Annotated[str, Field(strict=True, min_length=1)]
-    retryable: StrictBool
-
-
-@dataclass(frozen=True, slots=True)
-class ErrorResponse:
-    """The error body the pipeline runner returns.
-
-    Attributes:
-        detail: The error.
-    """
-
-    detail: ErrorDetail

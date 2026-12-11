@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
 from fastapi import HTTPException
+
+from model_service.contracts.failures import ErrorResponse
 
 
 class ApiErrorCode(StrEnum):
@@ -22,32 +23,6 @@ class ApiErrorCode(StrEnum):
     RUNNER_UNAVAILABLE = "pipeline_runner_unavailable"
     UNAUTHENTICATED = "unauthenticated"
     FORBIDDEN = "forbidden"
-
-
-@dataclass(frozen=True, slots=True)
-class ErrorDetail:
-    """An API error.
-
-    Attributes:
-        code: Machine-readable error code.
-        message: Message safe to show callers.
-        retryable: Whether the same request may succeed later.
-    """
-
-    code: str
-    message: str
-    retryable: bool
-
-
-@dataclass(frozen=True, slots=True)
-class ErrorResponse:
-    """The control plane's error body.
-
-    Attributes:
-        detail: The error.
-    """
-
-    detail: ErrorDetail
 
 
 ERRORS: dict[int | str, dict[str, Any]] = {

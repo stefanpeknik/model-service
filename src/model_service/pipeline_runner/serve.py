@@ -26,17 +26,11 @@ from fastapi import FastAPI, status
 from fastapi.exceptions import RequestValidationError
 from ray import serve
 
-from model_service.contracts.pipeline_http import (
-    ErrorCode,
-    ErrorResponse,
-    PipelineRunRequest,
-)
+from model_service.contracts.failures import ErrorResponse
+from model_service.contracts.pipeline_http import PipelineRunRequest
 from model_service.contracts.result import RunResult
-from model_service.pipeline_runner.http_errors import (
-    answer_http,
-    error,
-    invalid_request,
-)
+from model_service.http.errors import ApiErrorCode, http_error
+from model_service.pipeline_runner.http_errors import answer_http, invalid_request
 from model_service.pipeline_runner.logs import configure_replica_logging
 from model_service.pipeline_runner.replica import PipelineReplica
 from model_service.pipeline_runner.settings import ReplicaSettings
@@ -128,9 +122,9 @@ class PipelineRunnerDeployment:
             HTTPException: 503 before the first reconfigure.
         """
         if self._replica is None:
-            raise error(
+            raise http_error(
                 status.HTTP_503_SERVICE_UNAVAILABLE,
-                ErrorCode.UNAVAILABLE,
+                ApiErrorCode.RUNNER_UNAVAILABLE,
                 "pipeline runner is not configured yet",
                 retryable=True,
             )

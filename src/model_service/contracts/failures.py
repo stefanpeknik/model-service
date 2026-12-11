@@ -1,11 +1,15 @@
-"""The errors every process shares, each safe to show to a caller.
+"""The errors every process shares, each safe to show to a caller, and their envelope.
 
 `InvalidInvocation` lives in `components`, which raises it for unusable inputs.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import StrEnum
+from typing import Annotated
+
+from pydantic import Field, StrictBool
 
 
 class FailureCode(StrEnum):
@@ -67,3 +71,29 @@ class RunFailure(RuntimeError):
         self.code = code
         self.safe_message = safe_message
         self.retryable = retryable
+
+
+@dataclass(frozen=True, slots=True)
+class ErrorDetail:
+    """An error a route answers with: the control plane's, the runner's, a model's.
+
+    Attributes:
+        code: Machine-readable error code.
+        message: Message safe to show callers.
+        retryable: Whether the same request may succeed later.
+    """
+
+    code: Annotated[str, Field(strict=True, min_length=1)]
+    message: Annotated[str, Field(strict=True, min_length=1)]
+    retryable: StrictBool
+
+
+@dataclass(frozen=True, slots=True)
+class ErrorResponse:
+    """The `{"detail": {code, message, retryable}}` body of every error.
+
+    Attributes:
+        detail: The error.
+    """
+
+    detail: ErrorDetail
