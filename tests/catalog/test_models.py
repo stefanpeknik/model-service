@@ -172,4 +172,4 @@ def test_the_runtime_takes_the_shape_pre_gives(root: Path) -> None:
     )
     model = served(root)
     assert model.takes.shape == (3, 256, 256)
-    assert model.weights_take.shape == (3, 224, 224)
+    assert model.weights_shape == (3, 224, 224)

@@ -72,7 +72,7 @@ class ModelHost:
                 model.loader.fetch(Path(download)),
                 RuntimeContext(
                     cache_dir=cache_root / model.id / model.digest[:12],
-                    shape=model.weights_take.shape,
+                    shape=model.weights_shape,
                     max_batch_size=model.batching.max_size,
                 ),
             )

@@ -66,6 +66,16 @@ def build_model(document: dict[str, Any], ctx: ResolveContext) -> Model | None:
     weights_take = _chain(ctx, takes, pre, post, fields.output)
     if weights_take is None:
         return None
+    shape = weights_take.shape or ()
+    weights_shape = tuple(d for d in shape if isinstance(d, int))
+    if not shape or len(weights_shape) != len(shape):
+        ctx.error(
+            ("pre",),
+            f"the weights take {weights_take}, which has no fixed shape",
+            "A fixed shape after `pre:`, such as [3, 224, 224]",
+            "give `input:` or a `pre:` transform a fixed size",
+        )
+        return None
     return Model(
         id=ctx.document_id,
         loader=loader,
@@ -74,7 +84,7 @@ def build_model(document: dict[str, Any], ctx: ResolveContext) -> Model | None:
         post=tuple(post),
         input=fields.input,
         takes=takes,
-        weights_take=weights_take,
+        weights_shape=weights_shape,
         output=fields.output,
         batching=fields.batching,
         resources=fields.resources,

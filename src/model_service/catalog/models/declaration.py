@@ -30,7 +30,7 @@ class Model:
         post: Transforms run on each output after the runtime.
         input: What the model takes.
         takes: The value it takes, resolved from `input`.
-        weights_take: The value the runtime takes: `takes` after `pre`.
+        weights_shape: One item's shape the runtime takes: `takes` after `pre`.
         output: What the model returns.
         batching: How requests are batched.
         resources: What a replica reserves.
@@ -46,7 +46,7 @@ class Model:
     post: tuple[Transform, ...]
     input: Input
     takes: Value
-    weights_take: Value
+    weights_shape: tuple[int, ...]
     output: Output
     batching: Batching
     resources: Resources
