@@ -44,7 +44,7 @@ from model_service.pipeline_runner.run import run_pipeline
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Collection, Mapping
     from pathlib import Path
 
     from model_service.catalog.pipelines import Pipeline, ResolvedPipeline
@@ -153,6 +153,8 @@ class PipelineReplica:
             RunFailure: From the model checks and the run.
         """
         pipeline = resolved.pipeline
+        invocation = request.invocation
+        _check_inputs(pipeline, invocation.inputs)
         verified = {
             model_id: await self._verified(
                 model_id, digest, pipeline.models[model_id].loader.expected_revision()
@@ -160,13 +162,12 @@ class PipelineReplica:
             for model_id, digest in resolved.model_digests.items()
         }
         models = {model_id: handle for model_id, (handle, _) in verified.items()}
-        invocation = request.invocation
         factory = self._access.get(invocation.input_access.kind)
         if factory is None:
             raise InvalidInvocation("unsupported input access kind")
         access = await factory.create(invocation, request.execution_context)
         try:
-            inputs = _inputs(pipeline, invocation, access)
+            inputs = {name: access.input_path(name) for name in invocation.inputs}
             destination = _destination(pipeline, invocation, access)
             async with reporting_progress(
                 access.report_progress, interval_seconds=self._progress_interval_seconds
@@ -277,29 +278,28 @@ class PipelineReplica:
             logger.warning("input access cleanup failed", exc_info=True)
 
 
-def _inputs(
-    pipeline: Pipeline, invocation: Invocation, access: InputAccess
-) -> dict[str, Path]:
-    """Resolve each given input below the root; names the pipeline doesn't read are refused.
+def _check_inputs(pipeline: Pipeline, names: Collection[str]) -> None:
+    """Refuse missing required inputs and inputs the pipeline doesn't read.
+
+    Checked first, before any model is asked or input opened.
 
     Args:
         pipeline: The pipeline.
-        invocation: The run's invocation.
-        access: The run's input access.
-
-    Returns:
-        Local path by input name.
+        names: The input names the invocation gives.
 
     Raises:
-        InvalidInvocation: For an input the pipeline doesn't read.
+        InvalidInvocation: Naming the missing and unknown inputs.
     """
-    unknown = sorted(set(invocation.inputs) - set(pipeline.inputs))
-    if unknown:
+    declared = pipeline.inputs
+    missing = sorted(
+        n for n, required in declared.items() if required and n not in names
+    )
+    unknown = sorted(set(names) - set(declared))
+    if missing or unknown:
         raise InvalidInvocation(
-            f"inputs of {pipeline.id}: {', '.join(sorted(pipeline.inputs))}; "
-            f"unknown {unknown}"
+            f"inputs of {pipeline.id}: {', '.join(sorted(declared))}; "
+            f"missing required {missing or 'none'}, unknown {unknown or 'none'}"
         )
-    return {name: access.input_path(name) for name in invocation.inputs}
 
 
 def _destination(

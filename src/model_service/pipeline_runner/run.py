@@ -45,7 +45,8 @@ async def run_pipeline(
 
     Args:
         pipeline: The resolved pipeline, with the run's parameters applied.
-        inputs: Input name to local path.
+        inputs: Input name to local path, the names the pipeline reads; the
+            replica checks them.
         output: The path to write the pipeline's output to.
         models: Model ID to its handle, for every model step.
         concurrency: Read threads and keys in flight.
@@ -57,8 +58,7 @@ async def run_pipeline(
         The written path.
 
     Raises:
-        InvalidInvocation: For missing, unknown or unreadable inputs, or an
-            output path that replaces an input or cannot be written.
+        InvalidInvocation: For unreadable inputs, or an output path that replaces an input or cannot be written.
         RunFailure: `model_failed`, `invalid_model_output`, or
             `run_internal_error` for anything else that went wrong: retryable
             for a file that could not be read or written, as storage errors
@@ -66,7 +66,6 @@ async def run_pipeline(
         ModelNotReady: A model's queue was full; the job goes back to the queue.
         ValueError: If a model step has no handle.
     """
-    _check_inputs(pipeline, inputs)
     plan = compile_plan(pipeline, models)
     try:
         return await run_plan(
@@ -92,25 +91,3 @@ async def run_pipeline(
             safe_message=f"pipeline {pipeline.id!r} failed unexpectedly",
             retryable=False,
         ) from error
-
-
-def _check_inputs(pipeline: Pipeline, inputs: Mapping[str, Path]) -> None:
-    """Refuse missing required inputs and inputs the pipeline doesn't read.
-
-    Args:
-        pipeline: The pipeline.
-        inputs: Local path by input name.
-
-    Raises:
-        InvalidInvocation: Naming the missing and unknown inputs.
-    """
-    declared = pipeline.inputs
-    missing = sorted(
-        n for n, required in declared.items() if required and n not in inputs
-    )
-    unknown = sorted(set(inputs) - set(declared))
-    if missing or unknown:
-        raise InvalidInvocation(
-            f"inputs of {pipeline.id}: {', '.join(sorted(declared))}; "
-            f"missing required {missing or 'none'}, unknown {unknown or 'none'}"
-        )

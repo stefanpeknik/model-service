@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import re
 import shutil
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -227,6 +229,29 @@ def test_a_model_must_run_the_weights_its_file_pins(
         True,
     )
     assert "weights" in raised.value.safe_message
+    assert model.calls == 0
+
+
+@pytest.mark.parametrize(
+    ("inputs", "message"),
+    [
+        ({}, "missing required ['slide']"),
+        ({"slide": "slide.tiff", "mask": "slide.tiff"}, "unknown ['mask']"),
+    ],
+    ids=["missing", "unknown"],
+)
+def test_inputs_that_do_not_fit_are_refused_before_any_model_is_asked(
+    resolved: ResolvedPipeline, storage: Path, inputs: dict[str, str], message: str
+) -> None:
+    sent = request(resolved, storage)
+    invocation = replace(
+        sent.invocation,
+        inputs={name: SharedPathInput(path) for name, path in inputs.items()},
+    )
+    model = handle(resolved)
+
+    with pytest.raises(InvalidInvocation, match=re.escape(message)):
+        run(replace(sent, invocation=invocation), model, storage)
     assert model.calls == 0
 
 

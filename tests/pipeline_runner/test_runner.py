@@ -460,18 +460,12 @@ def test_the_run_logs_the_time_each_step_takes(
 @pytest.mark.parametrize(
     ("inputs", "output", "message"),
     [
-        ({}, "h.npz", "missing required ['slide']"),
-        (
-            {"slide": "slide.tiff", "mask": "slide.tiff"},
-            "h.npz",
-            "unknown ['mask']",
-        ),
         ({"slide": "slide.tiff"}, "slide.tiff", "must not replace an input"),
         ({"slide": "slide.tiff"}, "slide.tiff/h.npz", "not a directory"),
         ({"slide": "slide.tiff"}, "x" * 250 + ".npz", "name is too long"),
     ],
 )
-def test_inputs_and_an_output_that_do_not_fit_are_refused(
+def test_an_output_that_does_not_fit_is_refused(
     tmp_path: Path,
     slide: Path,
     out: Path,
