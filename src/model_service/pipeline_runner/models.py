@@ -16,7 +16,6 @@ from model_service.contracts.failures import FailureCode, RunFailure
 from model_service.model_host.guards import (
     ModelInputError,
     ModelOutputError,
-    check_output,
 )
 
 
@@ -136,8 +135,9 @@ def model_call(
     """Turn a model and its handle into a function of values.
 
     Each tile is its own call, so the model batches tiles across runs. A
-    failed call is retried, up to `ATTEMPTS` calls in all. Every output has
-    the declared shape, so what collects them fits together.
+    failed call is retried, up to `ATTEMPTS` calls in all. The host checks
+    every output against the declaration, and the run checked that it runs
+    the declaration it was admitted with, so what collects them fits.
 
     Args:
         model: The model a step calls.
@@ -198,13 +198,13 @@ def model_call(
         return await handle.infer(value)
 
     async def infer(value: np.ndarray) -> np.ndarray:
-        """Infer one tile's value and check the output against the declaration.
+        """Infer one tile's value.
 
         Args:
             value: What the model takes.
 
         Returns:
-            The checked output.
+            The output, as the host checked it.
 
         Raises:
             RunFailure: `model_failed` (retryable) when every attempt fails,
@@ -230,12 +230,7 @@ def model_call(
                 safe_message=f"model {model.id!r} request failed",
                 retryable=True,
             ) from error
-        output = np.asarray(output)
-        try:
-            check_output(model, output)
-        except ModelOutputError as error:
-            raise invalid() from error
-        return output
+        return np.asarray(output)
 
     async def call(values: np.ndarray) -> np.ndarray:
         """Infer one tile's value; the runner maps one key at a time.

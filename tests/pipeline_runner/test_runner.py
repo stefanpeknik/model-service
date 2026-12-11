@@ -20,7 +20,7 @@ from components import InvalidInvocation
 from components.value_types import scores as score_grid
 from components.value_types import table as embedding_table
 from model_service.contracts.failures import RunFailure
-from model_service.model_host.guards import ModelInputError
+from model_service.model_host.guards import ModelInputError, ModelOutputError
 from model_service.pipeline_runner import Concurrency, run_pipeline
 from model_service.pipeline_runner.models import ModelNotReady
 from tests.components.helpers import FakeHandle, corner, fake_slide, positional_slide
@@ -303,6 +303,11 @@ def test_a_model_free_pipeline_runs_without_handles(
     assert grid.scored.all()
 
 
+def break_declaration(_: np.ndarray) -> np.ndarray:
+    """A model host refusing its output, as its output guard does."""
+    raise ModelOutputError("m1 returned a value that is not finite")
+
+
 def refuse(_: np.ndarray) -> np.ndarray:
     """A model host refusing the value it was sent, as its input guard does."""
     raise ModelInputError("m1 takes another value")
@@ -312,19 +317,10 @@ def refuse(_: np.ndarray) -> np.ndarray:
     ("model", "code", "retryable"),
     [
         (FakeHandle(fail_at=5), "model_failed", True),
-        (
-            FakeHandle(lambda _: np.full((1, 1, 1), np.nan, np.float32)),
-            "invalid_model_output",
-            False,
-        ),
-        (
-            FakeHandle(lambda _: np.zeros((2, 1, 1), np.float32)),
-            "invalid_model_output",
-            False,
-        ),
+        (FakeHandle(break_declaration), "invalid_model_output", False),
         (FakeHandle(refuse), "run_internal_error", False),
     ],
-    ids=["call fails", "not finite", "wrong shape", "input refused"],
+    ids=["call fails", "output refused", "input refused"],
 )
 def test_a_failing_model_fails_the_run_with_its_code_and_writes_nothing(
     tmp_path: Path,
@@ -394,29 +390,6 @@ def test_an_unexpected_error_fails_the_run_as_internal_retrying_storage_errors(
     assert (raised.value.code, raised.value.retryable) == (
         "run_internal_error",
         retryable,
-    )
-    assert list(out.iterdir()) == []
-
-
-def test_features_of_another_shape_than_declared_fail_the_run(
-    tmp_path: Path, slide: Path, out: Path
-) -> None:
-    resolved = resolve(
-        tmp_path / "catalog",
-        "{use: tiles, tile_size: 64, mpp: 0.5}, {model: m1}, {use: stack}",
-        "embeddings",
-        {"m1": model_file(output="type: embedding, summaries: [tile], shape: [1, 4]")},
-    )
-    growing = FakeHandle(
-        lambda _: np.ones((1, 4 if growing.calls < 5 else 5), np.float32)
-    )
-
-    with pytest.raises(RunFailure) as raised:
-        run(resolved, {"slide": slide}, out / "embeddings.h5", {"m1": growing})
-
-    assert (raised.value.code, raised.value.retryable) == (
-        "invalid_model_output",
-        False,
     )
     assert list(out.iterdir()) == []
 
