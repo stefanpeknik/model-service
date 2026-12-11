@@ -36,7 +36,7 @@ CREATE TABLE executions (
     result JSONB,
     error_code TEXT,
     error_message TEXT,
-    -- LOW 0, NORMAL 1, HIGH 2; due work is claimed by priority first.
+    -- NORMAL 1, HIGH 2; due work is claimed by priority first.
     priority INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
@@ -56,13 +56,5 @@ CREATE TABLE executions (
 
 CREATE INDEX executions_due_idx ON executions (next_attempt_at, created_at)
     WHERE work_kind IS NOT NULL;
-CREATE INDEX executions_active_processing_idx ON executions (lease_expires_at)
-    WHERE work_kind = 'processing' AND fencing_token IS NOT NULL;
-CREATE INDEX executions_deadline_idx ON executions (deadline_at)
-    WHERE work_kind IS NOT NULL;
-CREATE INDEX executions_report_deadline_idx ON executions (terminal_report_deadline_at)
-    WHERE work_kind IS NOT NULL;
 CREATE INDEX executions_lease_idx ON executions (lease_expires_at)
     WHERE fencing_token IS NOT NULL;
-CREATE INDEX executions_finished_idx ON executions (updated_at)
-    WHERE work_kind IS NULL;

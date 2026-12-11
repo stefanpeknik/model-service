@@ -53,12 +53,13 @@ deployment rather than running old and new schedulers against incompatible DDL.
 
 ## Baseline and interrupted migrations
 
-`0001-create-executions.sql` is the baseline: the whole schema as of November
-2026, when the earlier migrations were folded into it and the only database
-using them was recreated. An existing execution table without Yoyo history
+`0001-create-executions.sql` is the baseline: the whole schema as of December
+2026, when `0002-rename-invocation-parameters` and four indexes no query used
+were folded out of it. Yoyo tracks migrations by ID, so a database created
+before that keeps working: it has the same tables, plus the unused indexes
+and `0002` in its history. An existing execution table without Yoyo history
 makes initialization fail; nothing automatically deletes records or marks the
-baseline as applied. A database migrated by the earlier files has a different
-`0001` in its Yoyo history and must be recreated, not upgraded.
+baseline as applied.
 
 The initializer serializes migrations with a session advisory lock and takes no
 Yoyo lock row, so a killed migration process leaves no lock behind: Postgres
