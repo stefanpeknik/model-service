@@ -40,11 +40,11 @@ workers: [cpu, gpu]
 
 rayImage:
   repository: cerit.io/stefanpeknik/model-service-ray-cpu
-  tag: unit-33d5ff9b
+  tag: unit-6b0ca5d3
   pullPolicy: IfNotPresent
 rayGpuImage:
   repository: cerit.io/stefanpeknik/model-service-ray
-  tag: unit-33d5ff9b
+  tag: unit-6b0ca5d3
   pullPolicy: IfNotPresent
 
 storage:
@@ -57,7 +57,7 @@ controlPlane:
   replicas: 2
   image:
     repository: cerit.io/stefanpeknik/model-service-control-plane
-    tag: unit-33d5ff9b
+    tag: unit-6b0ca5d3
     pullPolicy: IfNotPresent
   sharedStorage:
     existingClaim: model-service-full-wsi-outputs
