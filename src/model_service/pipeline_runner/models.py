@@ -13,7 +13,11 @@ from typing import TYPE_CHECKING, Any, Protocol, cast
 import numpy as np
 
 from model_service.contracts.failures import FailureCode, RunFailure
-from model_service.model_host.guards import ModelOutputError, check_output
+from model_service.model_host.guards import (
+    ModelInputError,
+    ModelOutputError,
+    check_output,
+)
 
 
 if TYPE_CHECKING:
@@ -145,8 +149,9 @@ def model_call(
 
     Raises:
         RunFailure: From the returned function: `model_failed` (retryable)
-            when every attempt at a call fails, `invalid_model_output` (not retryable) when an
-            output breaks the model's `output:` declaration.
+            when every attempt at a call fails; not retryable, `invalid_model_output`
+            when an output breaks the model's `output:` declaration and
+            `run_internal_error` when the model refuses the value.
         ModelNotReady: From the returned function, when the model's queue is full.
     """
 
@@ -172,14 +177,15 @@ def model_call(
             The handle's output.
 
         Raises:
-            ModelOutputError: At once, since a retry would break it again.
+            ModelInputError: At once, since a retry would break it again.
+            ModelOutputError: At once, likewise.
             ModelNotReady: At once; the job goes back to the queue.
             Exception: The last attempt's failure.
         """
         for attempt in range(1, ATTEMPTS):
             try:
                 return await handle.infer(value)
-            except (ModelOutputError, ModelNotReady):
+            except (ModelInputError, ModelOutputError, ModelNotReady):
                 raise
             except Exception:
                 logger.warning(
@@ -202,12 +208,20 @@ def model_call(
 
         Raises:
             RunFailure: `model_failed` (retryable) when every attempt fails,
-                `invalid_model_output` when the output breaks the declaration.
+                `invalid_model_output` when the output breaks the declaration,
+                `run_internal_error` when the model refuses the value.
         """
         try:
             output = await request(value)
         except ModelOutputError as error:
             raise invalid() from error
+        except ModelInputError as error:
+            # The catalog checked the chain, so the runner built a wrong value.
+            raise RunFailure(
+                code=FailureCode.INTERNAL_ERROR,
+                safe_message=f"model {model.id!r} refused the value it was given",
+                retryable=False,
+            ) from error
         except ModelNotReady:
             raise
         except Exception as error:

@@ -20,6 +20,7 @@ from components import InvalidInvocation
 from components.value_types import scores as score_grid
 from components.value_types import table as embedding_table
 from model_service.contracts.failures import RunFailure
+from model_service.model_host.guards import ModelInputError
 from model_service.pipeline_runner import Concurrency, run_pipeline
 from model_service.pipeline_runner.models import ModelNotReady
 from tests.components.helpers import FakeHandle, corner, fake_slide, positional_slide
@@ -302,6 +303,11 @@ def test_a_model_free_pipeline_runs_without_handles(
     assert grid.scored.all()
 
 
+def refuse(_: np.ndarray) -> np.ndarray:
+    """A model host refusing the value it was sent, as its input guard does."""
+    raise ModelInputError("m1 takes another value")
+
+
 @pytest.mark.parametrize(
     ("model", "code", "retryable"),
     [
@@ -316,8 +322,9 @@ def test_a_model_free_pipeline_runs_without_handles(
             "invalid_model_output",
             False,
         ),
+        (FakeHandle(refuse), "run_internal_error", False),
     ],
-    ids=["call fails", "not finite", "wrong shape"],
+    ids=["call fails", "not finite", "wrong shape", "input refused"],
 )
 def test_a_failing_model_fails_the_run_with_its_code_and_writes_nothing(
     tmp_path: Path,
