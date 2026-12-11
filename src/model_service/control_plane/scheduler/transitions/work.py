@@ -90,15 +90,14 @@ class Work(ABC):
     def waiting_status(self, execution: ExecutionRecord) -> ExecutionStatus:
         """The status while a retry waits."""
 
-    @abstractmethod
     def deadline(self, execution: ExecutionRecord) -> datetime:
-        """The time after which this work is no longer attempted."""
+        """The time after which this work is no longer attempted: the execution deadline."""
+        return execution.deadline_at
 
     @abstractmethod
     def capacity_keys(self, execution: ExecutionRecord) -> tuple[CapacityKey, ...]:
         """The pools a leased attempt takes a slot in; work with none is claimed first."""
 
-    @abstractmethod
     def fail(
         self,
         execution: ExecutionRecord,
@@ -110,8 +109,10 @@ class Work(ABC):
         """End work that cannot go on.
 
         Work that decides the outcome fails the execution with the error, queueing
-        a failure report when asked; a report drops itself and nothing else changes.
+        a failure report when asked, so an external job does not stay open; a
+        report drops itself and nothing else changes.
         """
+        return terminal_failure(execution, error, now, report=report)
 
     @abstractmethod
     def exhausted(self, execution: ExecutionRecord, now: datetime) -> ExecutionRecord:
@@ -220,24 +221,9 @@ class Processing(Work):
         """Queued again while the retry waits."""
         return ExecutionStatus.QUEUED
 
-    def deadline(self, execution: ExecutionRecord) -> datetime:
-        """The execution deadline."""
-        return execution.deadline_at
-
     def capacity_keys(self, execution: ExecutionRecord) -> tuple[CapacityKey, ...]:
         """The pools of the models the pipeline calls."""
         return execution.target.capacity_keys
-
-    def fail(
-        self,
-        execution: ExecutionRecord,
-        error: ExecutionError,
-        now: datetime,
-        *,
-        report: bool,
-    ) -> ExecutionRecord:
-        """Fail the execution."""
-        return terminal_failure(execution, error, now, report=report)
 
     def exhausted(self, execution: ExecutionRecord, now: datetime) -> ExecutionRecord:
         """Fail the execution as out of processing attempts and tell the provider."""
@@ -344,21 +330,6 @@ class Publication(ProviderWork):
     def finished_status(self, execution: ExecutionRecord) -> ExecutionStatus:
         """Succeeded."""
         return ExecutionStatus.SUCCEEDED
-
-    def deadline(self, execution: ExecutionRecord) -> datetime:
-        """The execution deadline."""
-        return execution.deadline_at
-
-    def fail(
-        self,
-        execution: ExecutionRecord,
-        error: ExecutionError,
-        now: datetime,
-        *,
-        report: bool,
-    ) -> ExecutionRecord:
-        """Fail the execution; an external job must not stay open, so it is told when asked."""
-        return terminal_failure(execution, error, now, report=report)
 
     def exhausted(self, execution: ExecutionRecord, now: datetime) -> ExecutionRecord:
         """Fail the execution as out of finish attempts and tell the provider."""

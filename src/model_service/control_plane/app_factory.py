@@ -120,7 +120,7 @@ def capacity_limits(catalog: Callable[[], Catalog], default: int) -> CapacityLim
         if key.kind is CapacityKind.MODEL:
             model = catalog().models.get(key.id)
             if model is not None and model.serving.max_concurrent_runs:
-                return int(model.serving.max_concurrent_runs)
+                return model.serving.max_concurrent_runs
         return default
 
     return limit

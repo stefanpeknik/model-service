@@ -12,6 +12,11 @@ from model_service.control_plane.scheduler.internal_state import (
     StaleWorkClaimError,
     WorkClaim,
 )
+from model_service.control_plane.scheduler.transitions.common import (
+    ClaimDecision,
+    RenewalDecision,
+)
+from model_service.control_plane.scheduler.transitions.work import WORK, work_of
 
 
 if TYPE_CHECKING:
@@ -20,13 +25,6 @@ if TYPE_CHECKING:
     from model_service.control_plane.scheduler.transitions.expiry import (
         ExpiryTransitions,
     )
-
-
-from model_service.control_plane.scheduler.transitions.common import (
-    ClaimDecision,
-    RenewalDecision,
-)
-from model_service.control_plane.scheduler.transitions.work import WORK, work_of
 
 
 class LeaseTransitions:

@@ -17,6 +17,17 @@ from model_service.control_plane.scheduler.internal_state import (
     WorkKind,
 )
 from model_service.control_plane.scheduler.status import ExecutionErrorCode
+from model_service.control_plane.scheduler.transitions.common import (
+    SettlementAccepted,
+    SettlementDecision,
+    SettlementRejected,
+    SettlementRejection,
+    require_kind,
+)
+from model_service.control_plane.scheduler.transitions.work import (
+    provider_work,
+    work_of,
+)
 
 
 if TYPE_CHECKING:
@@ -34,19 +45,6 @@ if TYPE_CHECKING:
         ProviderWork,
         Work,
     )
-
-
-from model_service.control_plane.scheduler.transitions.common import (
-    SettlementAccepted,
-    SettlementDecision,
-    SettlementRejected,
-    SettlementRejection,
-    require_kind,
-)
-from model_service.control_plane.scheduler.transitions.work import (
-    provider_work,
-    work_of,
-)
 
 
 class AttemptOutcomeTransitions:
@@ -92,7 +90,7 @@ class AttemptOutcomeTransitions:
 
         Raises:
             StaleWorkClaimError: The outcome does not fit the claimed work kind, or the execution has no work.
-            TypeError: The settlement type is unknown.
+            AssertionError: The settlement type is unknown.
         """
         if execution.fencing_token != fencing_token:
             return SettlementRejected(SettlementRejection.STALE_CLAIM)
