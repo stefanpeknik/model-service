@@ -2,9 +2,8 @@
 
 Stages run one after the other. A stage maps its starting item, cuts it with
 its split, and streams the pieces through the rest of its maps: at most the
-in-flight count of keys at once, results delivered as they finish or in key
-order when the gather needs that, and a key the split drops still counts
-toward progress. Its gather collects them into the one item the next stage
+in-flight count of keys at once, results delivered in key order, and a key
+the split drops still counts toward progress. Its gather collects them into the one item the next stage
 starts from. The last stage gives the final item, which is written in its
 output's format into a staging directory and committed to its destination, or
 not at all.
@@ -19,6 +18,7 @@ two exist at once: the one being read and the one being made.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 import time
 from collections import deque
@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Any
 
 from components import RunContext
 from model_service.pipeline_runner.staging import Staging, check_destination
+from model_service.pipeline_runner.threads import in_thread
 from model_service.pipeline_runner.timing import Timings
 
 
@@ -154,7 +155,9 @@ async def run_plan(
                         _release(held)
                         held = stage.fan.gather
             artifact = staging.path(plan.output.format.extension)
-            timings.time("output", plan.output.write, artifact, item)
+            await in_thread(
+                None, timings.time, "output", plan.output.write, artifact, item
+            )
             _release(held)
             held = None
             written = staging.commit(artifact)
@@ -228,7 +231,9 @@ async def _run_stage(
             fan.gather.open(cut.grid, fan.collects, fan.producer)
             opened = True
             await _stream(run, fan, cut, progress)
-        result = run.timings.time(fan.gather.name, fan.gather.close)
+        result = await in_thread(
+            run.pool, run.timings.time, fan.gather.name, fan.gather.close
+        )
     except BaseException:
         if opened:
             _release(fan.gather)
@@ -301,7 +306,13 @@ async def _stream(
         Returns:
             The items that reached the end of the stage.
         """
-        read = run.pool.submit(run.timings.time, fan.split.name, cut.load, key)
+        read = run.pool.submit(
+            contextvars.copy_context().run,
+            run.timings.time,
+            fan.split.name,
+            cut.load,
+            key,
+        )
         reads.add(read)
         read.add_done_callback(reads.discard)
         items = await asyncio.wrap_future(read)
@@ -335,17 +346,8 @@ async def _join(reads: set[Future[Items]]) -> None:
         CancelledError: Once the reads are done, if the task was cancelled
             while it waited.
     """
-    if not reads:
-        return
-    waiting = asyncio.get_running_loop().run_in_executor(None, wait, list(reads))
-    cancelled = False
-    while not waiting.done():
-        try:
-            await asyncio.shield(waiting)
-        except asyncio.CancelledError:
-            cancelled = True
-    if cancelled:
-        raise asyncio.CancelledError
+    if reads:
+        await in_thread(None, wait, list(reads))
 
 
 async def _stream_keys[K, R](

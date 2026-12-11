@@ -25,7 +25,6 @@ producer, from the plan when it opens.
 
 from __future__ import annotations
 
-import asyncio
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
@@ -33,6 +32,7 @@ from typing import TYPE_CHECKING
 from components import Gather, InvalidInvocation, Items, ItemTransform, Producer, Split
 from model_service.catalog.pipelines import ModelStep
 from model_service.pipeline_runner.models import model_call
+from model_service.pipeline_runner.threads import in_thread
 
 
 if TYPE_CHECKING:
@@ -94,9 +94,7 @@ class TransformMapper(Mapper):
         Returns:
             What the transform gives.
         """
-        return await asyncio.get_running_loop().run_in_executor(
-            pool, self._transform.transform, items, run
-        )
+        return await in_thread(pool, self._transform.transform, items, run)
 
 
 class ModelMapper(Mapper):
