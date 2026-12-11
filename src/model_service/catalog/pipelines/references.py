@@ -132,7 +132,7 @@ def _malformed(ctx: ResolveContext, item: object, path: YamlPath) -> None:
         item: The entry.
         path: Where it is in the file.
     """
-    shown: Any = sorted(item) if isinstance(item, dict) else item
+    shown: Any = sorted(item, key=str) if isinstance(item, dict) else item
     what = (
         "has both `use:` and `model:`"
         if isinstance(item, dict) and set(REFERENCES) <= set(item)

@@ -9,7 +9,6 @@ a file the schema accepts can still fail a load-time check.
 
 from __future__ import annotations
 
-import copy
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Union, cast
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
@@ -175,14 +174,14 @@ def patch_schema(schema: dict[str, Any]) -> dict[str, Any]:
                 for k, v in node.items()
                 if k not in {"required", "discriminator"}
             }
-            if "title" in node and isinstance(node["title"], str) and node is schema:
-                relaxed["title"] = f"{node['title']} (environment patch)"
             return relaxed
         if isinstance(node, list):
             return [relax(v) for v in node]
         return node
 
-    return relax(copy.deepcopy(schema))
+    patch: dict[str, Any] = relax(schema)
+    patch["title"] = f"{schema['title']} (environment patch)"
+    return patch
 
 
 def _without_attributes(node: Any) -> Any:

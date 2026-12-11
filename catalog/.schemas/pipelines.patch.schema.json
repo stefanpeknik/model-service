@@ -1030,6 +1030,6 @@
       "description": "How the pipeline is offered: `{empaia: {…}}` for an app."
     }
   },
-  "title": "pipeline",
+  "title": "pipeline (environment patch)",
   "type": "object"
 }

@@ -903,6 +903,6 @@
       "description": "Scaling and queue limits."
     }
   },
-  "title": "model",
+  "title": "model (environment patch)",
   "type": "object"
 }

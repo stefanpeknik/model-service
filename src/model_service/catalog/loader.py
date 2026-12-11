@@ -15,7 +15,7 @@ before anything is reported, so one load lists every mistake.
 from __future__ import annotations
 
 import re
-from collections.abc import Hashable
+from collections.abc import Hashable, Iterator
 from typing import TYPE_CHECKING, Any
 
 import yaml
@@ -244,37 +244,55 @@ class _Loader:
         """
         bases: dict[str, list[Path]] = {folder: [] for folder in FOLDERS}
         patches: dict[tuple[str, str], Path] = {}
-        for path in sorted(self.root.rglob("*.yaml")):
-            parts = path.relative_to(self.root).parts
-            if any(part.startswith(".") for part in parts):
-                continue
+        folders = ", ".join(f"{f}/" for f in sorted(FOLDERS))
+        for path, parts in self._yaml_files(self.root):
             if len(parts) == 2 and parts[0] in FOLDERS:
                 bases[parts[0]].append(path)
             else:
-                folders = [f"{f}/" for f in sorted(FOLDERS)]
                 self.file_error(
                     path,
                     "not a catalog folder",
-                    f"Folders: {', '.join(folders)}",
+                    f"Folders: {folders}",
                     "move the file into one of them",
                 )
         if environment is not None:
-            for path in sorted(environment.rglob("*.y*ml")):
-                parts = path.relative_to(environment).parts
-                if any(part.startswith(".") for part in parts):
-                    continue
-                if len(parts) == 2 and parts[0] in FOLDERS and path.suffix == ".yaml":
+            for path, parts in self._yaml_files(environment):
+                if len(parts) == 2 and parts[0] in FOLDERS:
                     patches[(parts[0], path.stem)] = path
-                elif parts[0] not in ("values.yaml", "secrets.yaml", "workers"):
-                    folders = [f"{f}/" for f in sorted(FOLDERS)]
+                elif (parts[0] if len(parts) == 1 else f"{parts[0]}/") not in (
+                    ENVIRONMENT_FILES
+                ):
                     self.file_error(
                         path,
                         "not a patch folder",
-                        f"Patch folders: {', '.join(folders)}, beside "
+                        f"Patch folders: {folders}, beside "
                         f"{', '.join(ENVIRONMENT_FILES)}",
                         "move the file into one of them",
                     )
         return bases, patches
+
+    def _yaml_files(self, folder: Path) -> Iterator[tuple[Path, tuple[str, ...]]]:
+        """The YAML files under a folder, outside hidden folders.
+
+        A `.yml` file is reported, not read, so a catalog file is never
+        skipped without a word.
+
+        Args:
+            folder: The catalog or environment folder.
+
+        Yields:
+            Each `.yaml` file and its path parts below `folder`.
+        """
+        for path in sorted(folder.rglob("*.y*ml")):
+            parts = path.relative_to(folder).parts
+            if any(part.startswith(".") for part in parts):
+                continue
+            if path.suffix == ".yaml":
+                yield path, parts
+            elif path.suffix == ".yml":
+                self.file_error(
+                    path, "not a .yaml file", "Catalog files end in .yaml", "rename it"
+                )
 
     def _document(self, path: Path, patch_path: Path | None) -> Document | None:
         """Read and patch one document, recording why it can't be.

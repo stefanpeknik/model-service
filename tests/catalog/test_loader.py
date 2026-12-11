@@ -284,6 +284,12 @@ def test_an_unknown_environment_is_an_error(root: Path) -> None:
             "catalog/modelz/m1.yaml: not a catalog folder. Folders: models/, "
             "pipelines/. Hint: move the file into one of them",
         ),
+        (
+            "models/m1.yml",
+            MODEL,
+            "catalog/models/m1.yml: not a .yaml file. Catalog files end in .yaml. "
+            "Hint: rename it",
+        ),
     ],
 )
 def test_files_that_cannot_be_read_as_documents_are_errors(
