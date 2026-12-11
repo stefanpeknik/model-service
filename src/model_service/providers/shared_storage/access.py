@@ -160,7 +160,8 @@ class SharedStorageAccess(InputAccess):
         try:
             resolved = candidate.resolve(strict=must_exist)
             resolved.relative_to(self._root)
-        except (OSError, ValueError) as error:
+        # Python 3.12 raises RuntimeError for a symlink loop.
+        except (OSError, RuntimeError, ValueError) as error:
             raise InvalidInvocation(
                 "shared-storage path is unavailable or escapes its root"
             ) from error
@@ -199,7 +200,7 @@ class SharedStorageAccessFactory(InputAccessFactory):
             ) from error
         try:
             root = Path(requested).resolve(strict=True)
-        except OSError as error:
+        except (OSError, RuntimeError) as error:
             raise InvalidInvocation("shared-storage root is unavailable") from error
         if not root.is_dir():
             raise InvalidInvocation("shared-storage root must be a directory")

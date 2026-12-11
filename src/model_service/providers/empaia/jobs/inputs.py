@@ -97,7 +97,8 @@ class EmpaiaInputAccess(InputAccess):
         path = self._root / "outputs" / relative_path
         try:
             path.resolve().relative_to(self._root.resolve())
-        except ValueError as error:
+        # Python 3.12 raises RuntimeError for a symlink loop.
+        except (RuntimeError, ValueError) as error:
             raise InvalidInvocation(
                 "output path escapes the attempt workspace"
             ) from error

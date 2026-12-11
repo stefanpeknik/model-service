@@ -117,6 +117,7 @@ class SharedStorageTests(unittest.IsolatedAsyncioTestCase):
         (self.allowed / "project" / "escape.tiff").symlink_to(
             self.outside / "secret.tiff"
         )
+        (self.allowed / "project" / "loop.tiff").symlink_to("loop.tiff")
         (self.allowed / "project" / "folder").mkdir()
         for path in (
             "../outside/secret.tiff",
@@ -127,6 +128,7 @@ class SharedStorageTests(unittest.IsolatedAsyncioTestCase):
             "escape.tiff",
             "folder",
             "missing.tiff",
+            "loop.tiff",
         ):
             access = await self.adapter.create(
                 shared(self.allowed / "project", slide=path), ExecutionContext()
