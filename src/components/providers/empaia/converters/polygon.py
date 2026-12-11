@@ -9,6 +9,7 @@ from pydantic import Field
 
 from components.providers.empaia.converters._drawn import DrawnShape
 from components.providers.empaia.converters._regions import Annotation, Point
+from components.value_types.regions import polygonal
 
 
 if TYPE_CHECKING:
@@ -26,7 +27,7 @@ class PolygonAnnotation(Annotation):
         Returns:
             A polygon or multipolygon in level-0 pixels.
         """
-        return shapely.make_valid(shapely.Polygon(self.coordinates))
+        return polygonal(shapely.Polygon(self.coordinates))
 
 
 class Polygon(DrawnShape):

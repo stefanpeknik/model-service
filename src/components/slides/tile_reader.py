@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 from openslide import PROPERTY_NAME_MPP_X, PROPERTY_NAME_MPP_Y, OpenSlideError
 from ratiopath.openslide import OpenSlide
-from shapely.errors import ShapelyError
 
 from components import InvalidInvocation
 from components.value_types import regions as regions_format
@@ -129,7 +128,7 @@ def read_regions(path: Path) -> tuple[Region, ...]:
     """
     try:
         return regions_format.read(path)
-    except (OSError, ValueError, TypeError, KeyError, ShapelyError) as error:
+    except (OSError, ValueError) as error:
         raise InvalidInvocation(
             "input 'region_of_interest' is not a GeoJSON feature collection of polygons"
         ) from error

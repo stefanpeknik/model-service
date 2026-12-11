@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 from shapely import make_valid
+from shapely.errors import ShapelyError
 from shapely.geometry import mapping, shape
 
 from components.value_types.declaration import (
@@ -142,10 +143,28 @@ def read(path: Path, media_type: str = FORMAT.media_type) -> tuple[Region, ...]:
     """
     FORMAT.require(media_type)
     stored = _Stored.model_validate_json(path.read_text(encoding="utf-8"))
-    return tuple(
-        Region(f.id, make_valid(shape(f.geometry.model_dump())))
-        for f in stored.features
-    )
+    try:
+        return tuple(
+            Region(f.id, polygonal(shape(f.geometry.model_dump())))
+            for f in stored.features
+        )
+    except (TypeError, ShapelyError) as error:
+        raise ValueError(f"not a polygon geometry: {error}") from error
+
+
+def polygonal(geometry: BaseGeometry) -> BaseGeometry:
+    """A geometry made valid, keeping only its polygon parts.
+
+    A polygon that crosses itself or retraces an edge stays a polygon or
+    multipolygon; a part that collapses to a line or point is dropped.
+
+    Args:
+        geometry: A polygon or multipolygon, possibly invalid.
+
+    Returns:
+        A valid polygon or multipolygon, empty if nothing has area.
+    """
+    return make_valid(geometry, method="structure", keep_collapsed=False)
 
 
 VALUE_TYPE = ValueType(

@@ -49,11 +49,21 @@ def test_written_regions_read_back(tmp_path: Path) -> None:
         [square(7)],
         [square("")],
         [square("a", "Point")],
+        [{**square("a"), "geometry": {"type": "Polygon", "coordinates": 5}}],
     ],
-    ids=["repeated id", "number id", "empty id", "point"],
+    ids=["repeated id", "number id", "empty id", "point", "bad coordinates"],
 )
 def test_a_malformed_collection_is_refused(
     tmp_path: Path, features: list[dict[str, Any]]
 ) -> None:
     with pytest.raises(ValueError):
         regions.read(stored(tmp_path, features))
+
+
+def test_a_polygon_retracing_an_edge_reads_as_its_polygon_part(tmp_path: Path) -> None:
+    ring = [[0, 0], [10, 0], [10, 10], [20, 20], [10, 10], [0, 10], [0, 0]]
+    feature = {**square("a"), "geometry": {"type": "Polygon", "coordinates": [ring]}}
+
+    (region,) = regions.read(stored(tmp_path, [feature]))
+
+    assert (region.geometry.geom_type, region.geometry.area) == ("Polygon", 100)
