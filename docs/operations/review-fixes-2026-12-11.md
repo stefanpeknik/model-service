@@ -49,4 +49,7 @@ sha256.
 **EMPAIA.** Not exercised; the slide input change is covered by the local
 suite only.
 
+**GPU.** The GPU worker scaled down after the runs; at 07:57 no
+`gpu-workers` pod remained.
+
 The map is kept in `.cache/golden/refs-episeg/runs-episeg-6b0ca5d3/`.
