@@ -676,6 +676,33 @@ class ExecutionSchedulerTests(unittest.IsolatedAsyncioTestCase):
         assert failed.error is not None
         self.assertEqual(failed.error.code, "run_outcome_unknown")
 
+    async def test_a_timeout_beyond_the_maximum_is_clamped_to_it(self) -> None:
+        clock = MutableClock(datetime(2026, 9, 17, 8, tzinfo=UTC))
+        repository = InMemoryExecutionRepository(clock=clock)
+        provider = StubSharedStorageProvider()
+        scheduler = ExecutionScheduler(
+            repository=repository,
+            dispatch=FakeDispatch({}),
+            providers={provider.name: provider},
+            resolve_pipeline=resolve_test_pipeline,
+            default_timeout=timedelta(hours=1),
+            maximum_timeout=timedelta(hours=6),
+            clock=clock,
+        )
+
+        admitted = await scheduler.schedule(
+            PipelineScheduleRequest(
+                pipeline_id="a1",
+                provider="shared_storage",
+                body={},
+                idempotency_key="request-1",
+                requested_timeout_seconds=10**15,
+            )
+        )
+
+        stored = await repository.get(admitted.execution.id)
+        self.assertEqual(stored.deadline_at, clock() + timedelta(hours=6))
+
     async def test_cancel_fences_then_stops_locally_owned_dispatch(self) -> None:
         clock = MutableClock(datetime(2026, 9, 17, 8, tzinfo=UTC))
         started = asyncio.Event()

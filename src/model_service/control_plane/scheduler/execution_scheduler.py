@@ -394,7 +394,10 @@ class ExecutionScheduler:
             return self._default_timeout
         if seconds <= 0:
             raise InvalidScheduleRequestError("requested timeout must be positive")
-        return min(timedelta(seconds=seconds), self._maximum_timeout)
+        # Compared as seconds: a huge request would overflow timedelta.
+        if seconds >= self._maximum_timeout.total_seconds():
+            return self._maximum_timeout
+        return timedelta(seconds=seconds)
 
     @staticmethod
     def _view(execution: ExecutionRecord) -> ExecutionView:
