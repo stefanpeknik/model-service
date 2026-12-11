@@ -371,11 +371,16 @@ def test_a_model_at_capacity_hands_the_run_back_without_retrying(
     assert list(out.iterdir()) == []
 
 
-def test_an_unexpected_error_fails_the_run_as_internal_and_not_retryable(
-    tmp_path: Path, slide: Path, out: Path
+@pytest.mark.parametrize(
+    ("error", "retryable"),
+    [(RuntimeError("bug"), False), (OSError(28, "No space left on device"), True)],
+    ids=["bug", "storage"],
+)
+def test_an_unexpected_error_fails_the_run_as_internal_retrying_storage_errors(
+    tmp_path: Path, slide: Path, out: Path, error: Exception, retryable: bool
 ) -> None:
     def broken(_: float) -> None:
-        raise RuntimeError("bug")
+        raise error
 
     with pytest.raises(RunFailure) as raised:
         run(
@@ -386,7 +391,10 @@ def test_an_unexpected_error_fails_the_run_as_internal_and_not_retryable(
             report_progress=broken,
         )
 
-    assert (raised.value.code, raised.value.retryable) == ("run_internal_error", False)
+    assert (raised.value.code, raised.value.retryable) == (
+        "run_internal_error",
+        retryable,
+    )
     assert list(out.iterdir()) == []
 
 

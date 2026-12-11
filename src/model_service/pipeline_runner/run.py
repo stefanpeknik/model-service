@@ -60,8 +60,9 @@ async def run_pipeline(
         InvalidInvocation: For missing, unknown or unreadable inputs, or an
             output path that replaces an input or cannot be written.
         RunFailure: `model_failed`, `invalid_model_output`, or
-            `run_internal_error` (not retryable) for anything else that went
-            wrong.
+            `run_internal_error` for anything else that went wrong: retryable
+            for a file that could not be read or written, as storage errors
+            are everywhere, else not.
         ModelNotReady: A model's queue was full; the job goes back to the queue.
         ValueError: If a model step has no handle.
     """
@@ -77,6 +78,13 @@ async def run_pipeline(
         )
     except (InvalidInvocation, RunFailure, ModelNotReady):
         raise
+    except OSError as error:
+        logger.exception("pipeline %s failed reading or writing a file", pipeline.id)
+        raise RunFailure(
+            code=FailureCode.INTERNAL_ERROR,
+            safe_message=f"pipeline {pipeline.id!r} could not read or write a file",
+            retryable=True,
+        ) from error
     except Exception as error:
         logger.exception("pipeline %s failed unexpectedly", pipeline.id)
         raise RunFailure(
