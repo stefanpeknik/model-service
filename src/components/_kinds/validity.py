@@ -13,16 +13,17 @@ resampled into each other.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from functools import cached_property
 from typing import TYPE_CHECKING
 
 import numpy as np
-from shapely import box, unary_union
+from shapely import STRtree, box, unary_union
 
 from components._kinds.raster_layer import RasterLayer
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable
 
     from numpy.typing import NDArray
     from shapely.geometry.base import BaseGeometry
@@ -88,29 +89,31 @@ class Validity:
         """
         if not all(layer.passes(window, min_fraction) for layer in self.layers):
             return False
-        return self.regions is None or _overlaps(self.regions, window)
+        return self.regions is None or self._overlaps(window)
 
+    @cached_property
+    def _regions_tree(self) -> STRtree:
+        """The regions' spatial index, built once for every window asked."""
+        return STRtree(self.regions or ())
 
-def _overlaps(regions: Sequence[BaseGeometry], window: Placement) -> bool:
-    """Whether a window and regions share some area; touching is not enough.
+    def _overlaps(self, window: Placement) -> bool:
+        """Whether a window and the regions share some area; touching is not enough.
 
-    Ratiopath's `tile_annotations` cuts the regions to the window.
+        Ratiopath's `annotations_intersection` cuts the regions to the window.
 
-    Args:
-        regions: Regions in level-0 pixels.
-        window: The window, on the level it is read from.
+        Args:
+            window: The window, on the level it is read from.
 
-    Returns:
-        True when they share area.
-    """
-    from ratiopath.tiling.annotations import tile_annotations
+        Returns:
+            True when they share area.
+        """
+        from ratiopath.tiling.annotations import annotations_intersection
 
-    part = next(
-        tile_annotations(
-            regions,
-            box(0, 0, window.width, window.height),
-            [np.array([window.x, window.y])],
-            window.downsample,
+        scale = window.downsample
+        level_0 = box(
+            window.x * scale,
+            window.y * scale,
+            (window.x + window.width) * scale,
+            (window.y + window.height) * scale,
         )
-    )
-    return part.area > 0
+        return annotations_intersection(self._regions_tree, level_0).area > 0
