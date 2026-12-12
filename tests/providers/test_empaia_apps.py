@@ -507,14 +507,16 @@ class ReconcileTests(unittest.IsolatedAsyncioTestCase):
         )
         try:
             await expect_registered(deployed)
-            # A reload swaps in a new catalog: the prostate pipeline gone, a1 added.
+            # A reload swaps in a new catalog: the deployed apps gone, a1 added.
             in_use = reloaded
             await expect_registered(reloaded)
         finally:
             following.cancel()
             await asyncio.gather(following, return_exceptions=True)
-        (prostate,) = pipeline_apps(deployed)
-        self.assertEqual(marketplace.deleted, [prostate.portal_app_id])
+        self.assertEqual(
+            sorted(marketplace.deleted),
+            sorted(app.portal_app_id for app in pipeline_apps(deployed)),
+        )
 
 
 class TriggerTests(unittest.IsolatedAsyncioTestCase):

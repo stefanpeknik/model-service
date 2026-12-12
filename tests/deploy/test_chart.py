@@ -31,14 +31,12 @@ SENSITIVE_PLACEHOLDERS = {
     "controlPlane.image.tag": "t",
     "secrets.huggingface.token": "hf",
 }
-TEST_MODELS = ("episeg-1", "prostate-classifier-1", "prov-gigapath", "virchow2")
-TEST_PIPELINES = (
-    "prostate-heatmap",
-    "virchow2-embeddings",
-    "prov-gigapath-embeddings",
-    "episeg-heatmap",
-)
 BASE_VALUES = CHART / "values.yaml"
+# rationai-test deploys every catalog model and the pipelines its values name.
+TEST_MODELS = tuple(sorted(load_catalog(CATALOG).models))
+TEST_PIPELINES = tuple(
+    yaml.safe_load(TEST_VALUES.read_text(encoding="utf-8"))["pipelines"]
+)
 
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="needs helm")
 
