@@ -44,11 +44,26 @@ def generated(repo: Path) -> dict[Path, str]:
     registry = default_registry()
     catalog = load_catalog(repo / CATALOG)
     return {
-        **schema_files(registry, CATALOG),
-        **linked_files(repo, CATALOG, ENVIRONMENTS),
+        **_from_code(repo),
         REFERENCE / "components.md": components_page(registry, catalog),
         REFERENCE / "models.md": models_page(catalog),
         REFERENCE / "pipelines.md": pipelines_page(catalog),
+    }
+
+
+def _from_code(repo: Path) -> dict[Path, str]:
+    """The generated files that need no loaded catalog: schemas, schema lines and formats.
+
+    Args:
+        repo: The repository root.
+
+    Returns:
+        Contents by path relative to `repo`.
+    """
+    registry = default_registry()
+    return {
+        **schema_files(registry, CATALOG),
+        **linked_files(repo, CATALOG, ENVIRONMENTS),
         REFERENCE / "formats.md": formats_page(registry),
     }
 
@@ -79,6 +94,40 @@ def write(repo: Path) -> list[Path]:
     """
     files = generated(repo)
     changed = _stale(repo, files)
+    _put(repo, files, changed)
+    return changed
+
+
+def write_without_catalog(repo: Path) -> list[Path]:
+    """Write the generated files that need no loaded catalog, for when it does not load.
+
+    A new catalog file gets its schema line this way, so an editor can check
+    it while it is still invalid. Nothing is removed.
+
+    Args:
+        repo: The repository root.
+
+    Returns:
+        The paths written, relative to `repo`.
+    """
+    files = _from_code(repo)
+    changed = [
+        path
+        for path, text in files.items()
+        if not (repo / path).is_file() or (repo / path).read_text() != text
+    ]
+    _put(repo, files, changed)
+    return changed
+
+
+def _put(repo: Path, files: dict[Path, str], changed: list[Path]) -> None:
+    """Write each changed path from `files`, removing the ones it lacks.
+
+    Args:
+        repo: The repository root.
+        files: What generation writes, by path relative to the root.
+        changed: The paths to write or remove.
+    """
     for path in changed:
         target = repo / path
         if path in files:
@@ -86,7 +135,6 @@ def write(repo: Path) -> list[Path]:
             target.write_text(files[path])
         else:
             target.unlink()
-    return changed
 
 
 def _stale(repo: Path, files: dict[Path, str]) -> list[Path]:
